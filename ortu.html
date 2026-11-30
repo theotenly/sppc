@@ -431,17 +431,17 @@ ortuSorted = sorted;
     </header>
     <main>
       <div class="ortu-tabs" id="ortu-tabs">
-        <button class="ortu-tab active" id="ot-laporan" onclick="showOrtuTab('laporan')">${tr('tab_laporan')}</button>
-        <button class="ortu-tab" id="ot-bayar" onclick="showOrtuTab('bayar')">${tr('tab_bayar')}</button>
+        <button class="ortu-tab active" id="ot-bayar" onclick="showOrtuTab('bayar')">${tr('tab_bayar')}</button>
+        <button class="ortu-tab" id="ot-laporan" onclick="showOrtuTab('laporan')">${tr('tab_laporan')}</button>
       </div>
-      <div id="tab-laporan">
+      <div id="tab-laporan" style="display:none">
         ${famChipsHTML()}
         <div id="les-count"></div>
         <div class="latest-badge" id="latest-badge" style="${sorted.length ? '' : 'display:none'}">${sorted.length ? availMsg(sorted.length) : ''}</div>
         <div id="lap-pdf"></div>
         <div id="laporan-container"></div>
       </div>
-      <div id="tab-bayar" style="display:none">
+      <div id="tab-bayar">
         <div id="pay-container"></div>
       </div>
     </main>
@@ -517,8 +517,8 @@ function setupOrtuTabs() {
   if (tL) tL.style.display = hasLap ? '' : 'none';
   if (tB) tB.style.display = hasBay ? '' : 'none';
   bar.style.display = (hasLap && hasBay) ? '' : 'none';
-  if (hasLap) showOrtuTab('laporan');
-  else if (hasBay) showOrtuTab('bayar');
+  if (hasBay) showOrtuTab('bayar');
+  else if (hasLap) showOrtuTab('laporan');
   else showOrtuTab('laporan');
 }
 
