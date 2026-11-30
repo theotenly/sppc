@@ -3235,7 +3235,7 @@ let bayarRingkasanData = [];
 
 async function loadBayar() {
   const tglEl = document.getElementById('bayar-tgl');
-  if (tglEl && !tglEl.value) { const _n = new Date(); const _p = new Date(_n.getFullYear(), _n.getMonth() - 1, 1); tglEl.value = _p.getFullYear() + '-' + String(_p.getMonth() + 1).padStart(2, '0') + '-01'; syncDateDisplay('bayar-tgl'); }
+  if (tglEl && !tglEl.value) { const _n = new Date(); tglEl.value = _n.getFullYear() + '-' + String(_n.getMonth() + 1).padStart(2, '0') + '-' + String(_n.getDate()).padStart(2, '0'); syncDateDisplay('bayar-tgl'); }
   const bulan = (tglEl.value || todayISO()).slice(0, 7);
   const t = document.getElementById('bayar-title'); if (t) t.textContent = 'Pembayaran — ' + labelBulan(bulan);
   renderBayarBulan(bulan);
