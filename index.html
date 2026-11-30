@@ -1529,9 +1529,9 @@ async function apiGet(params) {
     });
     const entities = order.map(function (g) { return groups[g]; });
     entities.sort(function (a, b) { return a.title.toLowerCase().localeCompare(b.title.toLowerCase()); });
-    const ires = await sb.from('invoice').select('id,kode,target,total,lunas').eq('bulan', bulan);
+    const ires = await sb.from('invoice').select('id,kode,target,total,lunas,items').eq('bulan', bulan);
     const invByTarget = {}; ((ires.data) || []).forEach(function (iv) { invByTarget[iv.target] = iv; });
-    entities.forEach(function (en) { const iv = invByTarget[en.title]; if (iv) en.invoice = { id: iv.id, kode: iv.kode, total: iv.total, lunas: iv.lunas }; });
+    entities.forEach(function (en) { const iv = invByTarget[en.title]; if (iv) en.invoice = { id: iv.id, kode: iv.kode, total: iv.total, lunas: iv.lunas, items: Array.isArray(iv.items) ? iv.items : [] }; });
     return { bulan: bulan, entities: entities };
   }
   if (a === 'get_bayar_ringkasan') {
@@ -2699,7 +2699,7 @@ async function invAbsRefresh() {
   const t = invCurrent && invCurrent.title; window._iaeOpen = true;
   await loadInvBuat();
   const i = invEntities.findIndex(function (e) { return e.title === t; });
-  if (i >= 0) openInvoice(i);
+  if (i >= 0) openInvoice(i, 'hitung');
 }
 async function invAbsTambah(nama, tgl) {
   if (!tgl) { showToast('⚠ Pilih tanggal'); return; }
@@ -3542,7 +3542,7 @@ async function _loadInvBuat() {
     const sub = en.members.map(function (m) { return m.nama + ' (' + invSesi(m) + ' les' + (m.sf ? ', ' + m.sf + ' fee' : '') + ')'; }).join(', ')
       + '<div class="inv-tgl">' + en.members.map(function (m) { const t = tglLesOf(m.nama); return t ? ((en.members.length > 1 ? '<b>' + m.nama + ':</b> ' : '📅 ') + t) : ''; }).filter(Boolean).join('<br>') + '</div>';
     const inv = en.invoice;
-    const badge = inv ? ('<span class="inv-badge ' + (inv.lunas ? 'lunas' : 'belum') + '">' + (inv.lunas ? 'Lunas' : 'Belum') + ' · ' + inv.kode + '</span>') : '<span style="font-size:11.5px;color:var(--muted)">est. ' + fmtRp(est) + '</span>';
+    const badge = inv ? ('<span class="inv-badge ' + (inv.lunas ? 'lunas' : 'belum') + '">' + (inv.lunas ? 'Lunas' : 'Belum') + ' · ' + inv.kode + ' · ' + fmtRp(Number(inv.total) || 0) + '</span>') : '<span style="font-size:11.5px;color:var(--muted)">est. ' + fmtRp(est) + '</span>';
     const _q = (en.title + ' ' + en.members.map(function (m) { return m.nama; }).join(' ')).toLowerCase().replace(/"/g, '');
     return '<div class="inv-entity" data-q="' + _q + '" data-beda="' + (en.members.some(invBedaOpen) ? 1 : 0) + '"><div style="min-width:0"><div class="inv-entity-title">' + en.title + (en.isGroup ? ' 👥' : '') + '</div><div class="inv-entity-sub">' + sub + '</div>' + invBedaHTML(en) + catHTML(catOfEntity(en), true) + '<div style="margin-top:4px">' + badge + '</div></div><div style="display:flex;gap:6px;flex-shrink:0">' + (inv ? '<button class="btn-sm" style="background:#25D366;color:#fff" onclick="kirimWAEntity(' + i + ')">💬 WA</button>' : '') + '<button class="btn-sm primary" onclick="openInvoice(' + i + ')">' + (inv ? 'Lihat' : 'Buat') + '</button></div></div>';
   }).join('');
@@ -3569,14 +3569,16 @@ async function buatInvoiceSemua() {
   const _belum = [];
   if (_belum.length && !confirm('⚠ ' + _belum.length + ' murid datanya beda & belum dipilih:\n\n' + _belum.join('\n') + '\n\nOK = lanjut pakai ABSENSI\nBatal = pilih dulu di daftar')) return;
   let msg = 'Buat/perbarui invoice untuk ' + invEntities.length + ' tagihan bulan ' + labelBulan(invBulan()) + '?';
-  if (adaLama) msg += '\n\n' + adaLama + ' invoice yang sudah ada akan DITIMPA dengan hitungan terbaru (nomor & status lunas tetap). Perubahan manual pada invoice itu akan hilang.';
+  if (adaLama) msg += '\n\n' + adaLama + ' invoice yang sudah ada diperbarui jumlah les/transport-nya (nomor, status lunas, baris tambahan & harga manual tetap).';
   if (!confirm(msg)) return;
   const btn = document.getElementById('inv-buatsemua-btn');
   if (btn) { btn.disabled = true; btn.textContent = 'Memproses...'; }
   let ok = 0, gagal = 0;
   for (const en of invEntities) {
-    let total = 0; const items = [];
-    en.members.forEach(function (m) {
+    let total = 0; let items = [];
+    if (en.invoice && en.invoice.items && en.invoice.items.length) {
+      items = gabungInvLines(hitungInvLines(en), en.invoice.items).map(function (l) { const q = Number(l.qty) || 0, r = Number(l.rate) || 0; total += q * r; return { label: l.label, qty: q, rate: r, amount: q * r }; });
+    } else en.members.forEach(function (m) {
       const pref = en.isGroup ? (m.nama + ' — ') : '';
       const push = function (label, qty, rate) { const q = Number(qty) || 0, r = Number(rate) || 0; const amt = q * r; total += amt; items.push({ label: label, qty: q, rate: r, amount: amt }); };
       if (invSesi(m) > 0 || !invExtras(m).length) push(pref + 'Les', invSesi(m), m.tarif);
@@ -3584,7 +3586,7 @@ async function buatInvoiceSemua() {
       if (!en.isGroup && m.transport > 0 && invTransportQty(m) > 0) push(pref + 'Transport', invTransportQty(m), m.transport);
       invExtras(m).forEach(function (x) { push(pref + extraLabel(x), 1, Number(x.jumlah) || 0); });
     });
-    if (en.isGroup) { const gt = grupTransport(en); if (gt.rate > 0 && gt.qty > 0) { const amt = gt.qty * gt.rate; total += amt; items.push({ label: 'Transport', qty: gt.qty, rate: gt.rate, amount: amt }); } }
+    if (en.isGroup && !(en.invoice && en.invoice.items && en.invoice.items.length)) { const gt = grupTransport(en); if (gt.rate > 0 && gt.qty > 0) { const amt = gt.qty * gt.rate; total += amt; items.push({ label: 'Transport', qty: gt.qty, rate: gt.rate, amount: amt }); } }
     const body = { action: 'save_invoice', bulan: invBulan(), target: en.title, items: items, total: total };
     if (en.invoice && en.invoice.id) body.id = en.invoice.id;
     try { await apiPost(body); ok++; } catch (e) { gagal++; }
@@ -3593,17 +3595,33 @@ async function buatInvoiceSemua() {
   loadInvBuat();
 }
 
-function openInvoice(i) {
-  invCurrent = invEntities[i];
-  invLines = [];
-  invCurrent.members.forEach(function (m) {
-    const pref = invCurrent.isGroup ? (m.nama + ' — ') : '';
-    invLines.push({ label: pref + 'Les', qty: invSesi(m), rate: m.tarif, hadir: m.hadir, laporan: m.laporan, kind: 'les' });
-    if (m.sf > 0) invLines.push({ label: pref + 'Schedule Fee', qty: m.sf, rate: m.sf_rate, kind: 'sf' });
-    if (!invCurrent.isGroup && m.transport > 0 && invTransportQty(m) > 0) invLines.push({ label: pref + 'Transport', qty: invTransportQty(m), rate: m.transport, kind: 'tr' });
-    invExtras(m).forEach(function (x) { invLines.push({ label: pref + extraLabel(x), qty: 1, rate: Number(x.jumlah) || 0, kind: 'ex' }); });
+function hitungInvLines(en) {
+  const out = [];
+  en.members.forEach(function (m) {
+    const pref = en.isGroup ? (m.nama + ' — ') : '';
+    out.push({ label: pref + 'Les', qty: invSesi(m), rate: m.tarif, hadir: m.hadir, laporan: m.laporan, kind: 'les' });
+    if (m.sf > 0) out.push({ label: pref + 'Schedule Fee', qty: m.sf, rate: m.sf_rate, kind: 'sf' });
+    if (!en.isGroup && m.transport > 0 && invTransportQty(m) > 0) out.push({ label: pref + 'Transport', qty: invTransportQty(m), rate: m.transport, kind: 'tr' });
+    invExtras(m).forEach(function (x) { out.push({ label: pref + extraLabel(x), qty: 1, rate: Number(x.jumlah) || 0, kind: 'ex' }); });
   });
-  if (invCurrent.isGroup) { const gt = grupTransport(invCurrent); if (gt.rate > 0 && gt.qty > 0) invLines.push({ label: 'Transport', qty: gt.qty, rate: gt.rate, kind: 'tr', note: gt.qty + ' hari datang' }); }
+  if (en.isGroup) { const gt = grupTransport(en); if (gt.rate > 0 && gt.qty > 0) out.push({ label: 'Transport', qty: gt.qty, rate: gt.rate, kind: 'tr', note: gt.qty + ' hari datang' }); }
+  return out;
+}
+// gabung: hitungan terbaru + baris manual dari invoice tersimpan (harga manual dipertahankan)
+function gabungInvLines(hitung, saved) {
+  if (!saved || !saved.length) return hitung;
+  const byLabel = {}; saved.forEach(function (x) { byLabel[x.label] = x; });
+  const labels = {}; hitung.forEach(function (l) { labels[l.label] = 1; const sv = byLabel[l.label]; if (sv && sv.rate != null) l.rate = Number(sv.rate) || 0; });
+  saved.forEach(function (x) { if (!labels[x.label]) hitung.push({ label: x.label, qty: Number(x.qty) || 0, rate: Number(x.rate) || 0, kind: 'extra' }); });
+  return hitung;
+}
+function openInvoice(i, mode) {
+  invCurrent = invEntities[i];
+  const saved = (invCurrent.invoice && invCurrent.invoice.items) || [];
+  invCurrent._saved = false;
+  if (mode === 'hitung') invLines = gabungInvLines(hitungInvLines(invCurrent), saved);
+  else if (mode !== 'baru' && saved.length) { invLines = saved.map(function (x) { return { label: x.label, qty: Number(x.qty) || 0, rate: Number(x.rate) || 0, kind: 'saved' }; }); invCurrent._saved = true; }
+  else invLines = hitungInvLines(invCurrent);
   renderInvDetail();
   document.getElementById('inv-overlay').classList.add('open');
 }
@@ -3689,6 +3707,7 @@ function renderInvDetail() {
   document.getElementById('inv-detail').innerHTML =
     '<div style="text-align:center;margin-bottom:12px"><div style="font-family:\'Cormorant Garamond\',serif;font-size:22px;font-weight:600;color:var(--navy)">Stanley Private Piano Course</div><div style="font-size:12px;color:var(--muted)">INVOICE' + (inv ? ' · ' + inv.kode : '') + ' · ' + labelBulan(invBulan()) + '</div></div>'
     + '<div style="font-size:13px;margin-bottom:8px">Kepada: <strong>' + invCurrent.title + '</strong></div>'
+    + (invCurrent._saved ? '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;background:#eef7f1;border:1px solid #cfe7d8;border-radius:12px;padding:7px 10px;margin-bottom:10px;font-size:12px;color:#2f6b4f"><span>💾 Menampilkan isi invoice yang tersimpan</span><button class="btn-sm" style="padding:5px 10px;font-size:12px;white-space:nowrap" onclick="hitungUlangInv()">↻ Hitung ulang</button></div>' : '')
     + catHTML(catOfEntity(invCurrent), false)
     + invAbsEditorHTML(invCurrent)
     + (function () { const t = (invCurrent.members || []).map(function (m) { const x = tglLesOf(m.nama); return x ? ((invCurrent.members.length > 1 ? '<b>' + m.nama + ':</b> ' : '') + x) : ''; }).filter(Boolean).join('<br>'); return t ? '<div class="inv-tgl" style="margin:-2px 0 10px">📅 Tanggal les: ' + t + '</div>' : ''; })()
@@ -3701,6 +3720,10 @@ function renderInvDetail() {
 function setInvQty(idx, v) { invLines[idx].qty = Number(v) || 0; renderInvDetail(); }
 function setInvRate(idx, v) { invLines[idx].rate = Number(v) || 0; renderInvDetail(); }
 function hapusInvLine(idx) { invLines.splice(idx, 1); renderInvDetail(); }
+function hitungUlangInv() {
+  if (!confirm('Hitung ulang dari absensi?\n\nJumlah les/transport diperbarui. Baris tambahan (buku, fee, dll) & harga yang kamu ubah tetap dipertahankan.')) return;
+  const i = invEntities.indexOf(invCurrent); if (i >= 0) openInvoice(i, 'hitung');
+}
 
 function addInvExtra() {
   const label = prompt('Nama item (mis. Transport tambahan, Buku):'); if (!label) return;
@@ -3719,7 +3742,8 @@ async function terbitkanInvoice() {
   const btn = document.getElementById('inv-terbit-btn'); btn.disabled = true; const old = btn.textContent; btn.textContent = 'Menyimpan...';
   try {
     const res = await apiPost(body);
-    invCurrent.invoice = { id: res.id, kode: res.kode, total: total, lunas: (invCurrent.invoice ? invCurrent.invoice.lunas : false) };
+    invCurrent.invoice = { id: res.id, kode: res.kode, total: total, lunas: (invCurrent.invoice ? invCurrent.invoice.lunas : false), items: items };
+    invCurrent._saved = true;
     showToast('✓ Invoice ' + res.kode + ' tersimpan');
     renderInvDetail();
     loadInvBuat();
