@@ -894,6 +894,11 @@
   .iae-add input{flex:1;min-width:0;padding:6px 8px;border:1px solid var(--border);border-radius:10px;font-size:14px}
   .iae-add button{border:none;background:#3f7d6a;color:#fff;border-radius:10px;padding:8px 10px;font-size:12.5px;font-weight:700;cursor:pointer;white-space:nowrap}
   .iae-note{font-size:11px;color:var(--muted);margin-top:4px}
+  .ib-btn.ib-done{background:#e3f4ec;border-color:#9fd5bb;color:#1f5a47}
+  .ib-ok{font-size:11.5px;color:#1a7a4a;background:#eef8f2;border:1px solid #cfe9db;border-radius:8px;padding:4px 8px;display:flex;align-items:center;gap:6px}
+  .ib-ok button{border:none;background:none;color:#9a8f7c;font-size:11px;text-decoration:underline;cursor:pointer;margin-left:auto}
+  .rk-done{margin-top:5px;font-size:11px;padding:3px 10px}
+  .rk-ok{margin-top:4px;display:inline-flex}
 </style>
 </head>
 <body>
@@ -3382,7 +3387,7 @@ function bukaBulanBayar(bulan) {
 async function loadRekap() {
   const tglEl = document.getElementById('rekap-tgl');
   if (tglEl && !tglEl.value) { tglEl.value = todayISO(); syncDateDisplay('rekap-tgl'); }
-  const bulan = (tglEl.value || todayISO()).slice(0, 7);
+  const bulan = (tglEl.value || todayISO()).slice(0, 7); REKAP_BULAN = bulan;
   const title = document.getElementById('rekap-title'); if (title) title.textContent = 'Rekap ' + labelBulan(bulan);
   const body = document.getElementById('rekap-body');
   const sum = document.getElementById('rekap-summary');
@@ -3411,12 +3416,13 @@ async function loadRekap() {
   REKAP_ROWS = rows; REKAP_TGL = tglBeda;
   renderRekapRows();
 }
-let REKAP_ROWS = [], REKAP_TGL = {}, REKAP_FILTER = 'all';
+let REKAP_ROWS = [], REKAP_TGL = {}, REKAP_FILTER = 'all', REKAP_BULAN = '';
 function setRekapFilter(f) { REKAP_FILTER = f; renderRekapRows(); }
 function renderRekapRows() {
   const body = document.getElementById('rekap-body'); const sum = document.getElementById('rekap-summary');
   const rows = REKAP_ROWS; let diff = 0;
-  const isBeda = function (r) { return r.laporan !== r.absensi || !!REKAP_TGL[String(r.nama).trim().toLowerCase()]; };
+  const isBedaRaw = function (r) { return r.laporan !== r.absensi || !!REKAP_TGL[String(r.nama).trim().toLowerCase()]; };
+  const isBeda = function (r) { return isBedaRaw(r) && !isBedaOk(REKAP_BULAN, r.nama); };
   rows.forEach(function (r) { if (isBeda(r)) diff++; });
   let tabs = document.getElementById('rekap-ftabs');
   if (!tabs) { tabs = document.createElement('div'); tabs.id = 'rekap-ftabs'; tabs.className = 'inv-ftabs'; const tbl = body.closest('table'); if (tbl) tbl.parentElement.insertBefore(tabs, tbl); }
@@ -3424,9 +3430,11 @@ function renderRekapRows() {
     + '<button class="inv-ftab warn' + (REKAP_FILTER === 'beda' ? ' on' : '') + '" onclick="setRekapFilter(\'beda\')">⚠ Beda data (' + diff + ')</button>';
   const show = REKAP_FILTER === 'beda' ? rows.filter(isBeda) : rows;
   body.innerHTML = show.length ? show.map(function (r) {
-    const d = isBeda(r); const tb = REKAP_TGL[String(r.nama).trim().toLowerCase()];
+    const d = isBeda(r), ok = isBedaRaw(r) && !d; const tb = REKAP_TGL[String(r.nama).trim().toLowerCase()];
+    const nmr = String(r.nama).replace(/'/g, "\\'");
+    const act = d ? '<button class="ib-btn ib-done rk-done" onclick="bedaBeres(\'' + nmr + '\', true, \'rekap\')">✓ Beres</button>' : (ok ? '<span class="ib-ok rk-ok">✓ sudah dicek <button onclick="bedaBeres(\'' + nmr + '\', false, \'rekap\')">batal</button></span>' : '');
     const det = tb ? '<div class="rekap-tgl">' + (tb.l.length ? '📝 laporan tanpa absensi: <b>' + tb.l.join(', ') + '</b>' : '') + (tb.l.length && tb.a.length ? '<br>' : '') + (tb.a.length ? '🗓️ absensi tanpa laporan: <b>' + tb.a.join(', ') + '</b>' : '') + '</div>' : '';
-    return '<tr class="' + (d ? 'rekap-diff' : '') + '"><td>' + r.nama + det + '</td><td class="num">' + r.laporan + '</td><td class="num">' + r.absensi + (d ? ' ⚠' : '') + '</td></tr>';
+    return '<tr class="' + (d ? 'rekap-diff' : '') + '"><td>' + r.nama + det + act + '</td><td class="num">' + r.laporan + '</td><td class="num">' + r.absensi + (d ? ' ⚠' : '') + '</td></tr>';
   }).join('') : '<tr><td colspan="3" style="text-align:center;color:var(--muted);padding:12px">✓ Semua data cocok</td></tr>';
   if (sum) sum.textContent = rows.length + ' murid · ' + (rows.length - diff) + ' cocok · ' + diff + ' beda';
 }
@@ -3461,14 +3469,27 @@ function pilihSumber(nama, src) {
   const q = (document.getElementById('inv-buat-search') || {}).value || '';
   loadInvBuat().then(function () { const si = document.getElementById('inv-buat-search'); if (si && q) { si.value = q; filterInvBuat(); } });
 }
+// ── Tandai "beda data" sudah beres (per bulan per murid) ──
+function bedaOkKey(ym, nama) { return 'sppc_bedaok_' + ym + '_' + String(nama).trim().toLowerCase(); }
+function isBedaOk(ym, nama) { try { return localStorage.getItem(bedaOkKey(ym, nama)) === '1'; } catch (e) { return false; } }
+function setBedaOk(ym, nama, ok) { try { if (ok) localStorage.setItem(bedaOkKey(ym, nama), '1'); else localStorage.removeItem(bedaOkKey(ym, nama)); } catch (e) {} }
+function invBedaOpen(m) { return invBeda(m) && !isBedaOk(invBulan(), m.nama); }
+function bedaBeres(nama, ok, where) {
+  setBedaOk(where === 'rekap' ? REKAP_BULAN : invBulan(), nama, ok);
+  showToast(ok ? '✓ ' + nama + ' ditandai beres' : '↩ ' + nama + ' dikembalikan ke beda data');
+  if (where === 'rekap') { renderRekapRows(); return; }
+  const q = (document.getElementById('inv-buat-search') || {}).value || '';
+  loadInvBuat().then(function () { const si = document.getElementById('inv-buat-search'); if (si && q) { si.value = q; filterInvBuat(); } });
+}
 function invBedaHTML(en) {
   const beda = en.members.filter(invBeda); if (!beda.length) return '';
   return '<div class="inv-beda">' + beda.map(function (m) {
+    if (isBedaOk(invBulan(), m.nama)) { const nm0 = String(m.nama).replace(/'/g, "\\'"); return '<div class="ib-ok">✓ ' + m.nama + ' beda data sudah dicek <button onclick="bedaBeres(\'' + nm0 + '\', false)">batalkan</button></div>'; }
     const src = invSrc(m); const nm = String(m.nama).replace(/'/g, "\\'");
     const lo = invLapOnly(m).map(function (t) { return +t.slice(8, 10); });
     const b = function (key, lbl, n) { return '<button class="ib-btn' + (src === key ? ' on' : '') + '" onclick="pilihSumber(\'' + nm + '\',\'' + key + '\')">' + lbl + ' ' + n + '</button>'; };
     return '<div class="ib-row"><span>⚠ <b>' + m.nama + '</b> beda data' + (lo.length ? ' · absensi ke-miss tgl <b>' + lo.join(', ') + '</b>' : '') + (invSrcStored(m) ? '' : ' <span style="color:#1a7a4a;font-weight:600">(otomatis gabungan)</span>') + '</span><span class="ib-btns">'
-      + b('gabungan', 'Gabungan', invGabungan(m)) + b('absensi', 'Absensi', Number(m.hadir) || 0) + b('laporan', 'Laporan', invLapCount(m)) + '</span></div>';
+      + b('gabungan', 'Gabungan', invGabungan(m)) + b('absensi', 'Absensi', Number(m.hadir) || 0) + b('laporan', 'Laporan', invLapCount(m)) + '<button class="ib-btn ib-done" onclick="bedaBeres(\'' + nm + '\', true)">✓ Beres</button></span></div>';
   }).join('') + '</div>';
 }
 function fmtRp(n) { return 'Rp ' + (Number(n) || 0).toLocaleString('id-ID'); }
@@ -3507,10 +3528,10 @@ async function _loadInvBuat() {
   if (!invEntities.length) { el.innerHTML = '<div class="empty" style="padding:1.25rem;text-align:center;color:var(--muted);font-size:13px">Belum ada aktivitas les/absensi bulan ini.</div>'; return; }
   const _head = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;gap:8px;flex-wrap:wrap"><span style="font-size:12px;color:var(--muted)">' + invEntities.length + ' tagihan · ' + labelBulan(invBulan()) + '</span><span style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn-sm" style="background:#25D366;color:#fff" onclick="kirimWASemua()">💬 WA Semua</button><button class="btn-sm primary" id="inv-buatsemua-btn" onclick="buatInvoiceSemua()">🧾 Buat / Perbarui Semua</button></span></div>';
   const _search = '<input type="text" id="inv-buat-search" placeholder="🔍 Cari nama murid / grup..." oninput="filterInvBuat()" autocomplete="off" style="width:100%;font-size:14px;padding:9px 12px;margin-bottom:10px">';
-  const _nBeda = invEntities.reduce(function (a, en) { return a + en.members.filter(function (m) { return invBeda(m) && !invSrcStored(m); }).length; }, 0);
+  const _nBeda = invEntities.reduce(function (a, en) { return a + en.members.filter(function (m) { return invBedaOpen(m) && !invSrcStored(m); }).length; }, 0);
   const _banner = (_nBeda ? '<div class="inv-beda-banner">⚠ ' + _nBeda + ' murid jumlah <b>laporan & absensi beda</b> — otomatis pakai <b>gabungan</b> (absensi + tanggal laporan yang absensinya ke-miss). Bisa diganti di tiap kartu.</div>' : '')
     + (LAP_DUP.length ? '<div class="inv-beda-banner" style="background:#fdecea;border-color:#f3c2bd;color:#8a1c12">🔁 ' + LAP_DUP.length + ' laporan dobel (tanggal sama) — dihitung 1x saja. <button class="ib-btn" onclick="hapusLaporanDobel()">Bersihkan</button></div>' : '');
-  const _nEnBeda = invEntities.filter(function (en) { return en.members.some(invBeda); }).length;
+  const _nEnBeda = invEntities.filter(function (en) { return en.members.some(invBedaOpen); }).length;
   const _nCat = invEntities.reduce(function (a, en) { return a + catOfEntity(en).filter(function (c) { return !c.selesai; }).length; }, 0);
   const _tabs = '<div class="inv-ftabs"><button class="inv-ftab' + (INV_FILTER === 'all' ? ' on' : '') + '" onclick="setInvFilter(\'all\')">Semua (' + invEntities.length + ')</button>'
     + '<button class="inv-ftab warn' + (INV_FILTER === 'beda' ? ' on' : '') + '" onclick="setInvFilter(\'beda\')">⚠ Beda data (' + _nEnBeda + ')</button></div>';
@@ -3523,7 +3544,7 @@ async function _loadInvBuat() {
     const inv = en.invoice;
     const badge = inv ? ('<span class="inv-badge ' + (inv.lunas ? 'lunas' : 'belum') + '">' + (inv.lunas ? 'Lunas' : 'Belum') + ' · ' + inv.kode + '</span>') : '<span style="font-size:11.5px;color:var(--muted)">est. ' + fmtRp(est) + '</span>';
     const _q = (en.title + ' ' + en.members.map(function (m) { return m.nama; }).join(' ')).toLowerCase().replace(/"/g, '');
-    return '<div class="inv-entity" data-q="' + _q + '" data-beda="' + (en.members.some(invBeda) ? 1 : 0) + '"><div style="min-width:0"><div class="inv-entity-title">' + en.title + (en.isGroup ? ' 👥' : '') + '</div><div class="inv-entity-sub">' + sub + '</div>' + invBedaHTML(en) + catHTML(catOfEntity(en), true) + '<div style="margin-top:4px">' + badge + '</div></div><div style="display:flex;gap:6px;flex-shrink:0">' + (inv ? '<button class="btn-sm" style="background:#25D366;color:#fff" onclick="kirimWAEntity(' + i + ')">💬 WA</button>' : '') + '<button class="btn-sm primary" onclick="openInvoice(' + i + ')">' + (inv ? 'Lihat' : 'Buat') + '</button></div></div>';
+    return '<div class="inv-entity" data-q="' + _q + '" data-beda="' + (en.members.some(invBedaOpen) ? 1 : 0) + '"><div style="min-width:0"><div class="inv-entity-title">' + en.title + (en.isGroup ? ' 👥' : '') + '</div><div class="inv-entity-sub">' + sub + '</div>' + invBedaHTML(en) + catHTML(catOfEntity(en), true) + '<div style="margin-top:4px">' + badge + '</div></div><div style="display:flex;gap:6px;flex-shrink:0">' + (inv ? '<button class="btn-sm" style="background:#25D366;color:#fff" onclick="kirimWAEntity(' + i + ')">💬 WA</button>' : '') + '<button class="btn-sm primary" onclick="openInvoice(' + i + ')">' + (inv ? 'Lihat' : 'Buat') + '</button></div></div>';
   }).join('');
 }
 
