@@ -842,6 +842,8 @@
   .hm-pop-nom{display:flex;align-items:center;gap:8px;border:2px solid #ffd27a;border-radius:16px;padding:4px 14px;background:#fffaf0}
   .hm-pop-nom span{font-weight:800;color:#9a8f7c;font-size:16px}
   .hm-pop-nom input{flex:1;min-width:0;border:none!important;background:none!important;font-size:26px!important;font-weight:800;color:#2b0714;padding:8px 0!important;outline:none;font-family:inherit}
+  .na-done-box .nom-q{flex-basis:100%;margin-top:0}
+  .nom-q{margin-top:6px!important}
   .hm-pop-q{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:10px}
   .hm-pop-q button{border:1px solid #f0d58a;background:#fff8e6;border-radius:999px;padding:8px 0;font-weight:800;font-size:13px;cursor:pointer;font-family:inherit;color:#7a4b00}
   .hm-pop-go{width:100%;margin-top:14px;border:none;border-radius:16px;padding:15px;font-size:16px;font-weight:800;cursor:pointer;font-family:inherit;color:#fff;background:#3f7d6a;box-shadow:0 6px 16px rgba(63,125,106,.35)}
@@ -1300,7 +1302,7 @@
         </div>
         <div class="grid-2" style="margin-bottom:12px">
           <input id="na-detail" type="hidden">
-          <div class="field"><label>Harga Jasa (Rp)</label><input id="na-harga" type="number" inputmode="numeric" min="0" placeholder="cth. 50000"></div>
+          <div class="field"><label>Harga Jasa (Rp)</label><input id="na-harga" type="text" inputmode="numeric" placeholder="cth. 65 = 65rb"><div class="hm-pop-q nom-q" id="na-harga-q"></div></div>
         </div>
         <div class="field" style="margin-bottom:12px"><label>Tanggal Order</label><span class="date-wrap" style="display:flex"><input type="text" id="na-tgl-disp" readonly onclick="openDatePicker('na-tgl')" placeholder="Pilih tanggal" style="cursor:pointer;background:#fff;font-size:14px;padding:9px 12px;border:1px solid var(--border);border-radius:8px;width:100%"><input type="date" id="na-tgl" class="date-hidden" onchange="syncDateDisplay('na-tgl')"></span></div>
         <div style="display:flex;gap:8px">
@@ -2218,7 +2220,7 @@ function selesaiDikerjakan(id) {
   if (card.querySelector('.na-done-box')) return;
   const lj = naLastJual(o);
   const box = document.createElement('div'); box.className = 'na-done-box';
-  box.innerHTML = '<span>💰 Harga jasa</span><input type="number" inputmode="numeric" min="0" placeholder="cth. 50000" value="' + (lj && Number(lj.harga) ? Number(lj.harga) : '') + '" onkeydown="if(event.key===\'Enter\')konfirmSelesai(' + id + ')">'
+  box.innerHTML = '<span>💰 Harga jasa</span><input type="text" id="na-done-inp-' + id + '" inputmode="numeric" placeholder="cth. 65 = 65rb" value="' + (lj && Number(lj.harga) ? Number(lj.harga) : '') + '" onkeydown="if(event.key===\'Enter\')konfirmSelesai(' + id + ')">' + nomChips('na-done-inp-' + id)
     + '<button class="bayar-toggle" onclick="konfirmSelesai(' + id + ')">✓ Simpan & Selesai</button><button class="btn-sm" onclick="this.parentElement.remove()">Batal</button>';
   card.appendChild(box);
   setTimeout(function () { const i = box.querySelector('input'); if (i) i.focus(); }, 50);
@@ -2226,7 +2228,7 @@ function selesaiDikerjakan(id) {
 async function konfirmSelesai(id) {
   const o = naData.find(function (x) { return x.id === id; }); if (!o) return;
   const card = document.getElementById('na-todo-' + id); const inp = card ? card.querySelector('.na-done-box input') : null;
-  const harga = Number(inp ? inp.value : 0) || 0;
+  const harga = qiAmount(inp ? inp.value : '');
   if (!harga && !confirm('Harga belum diisi. Tetap tandai selesai tanpa harga?')) return;
   try {
     const r = await sb.from('notangka_order').update({ dikerjakan: false, tgl_selesai: todayISO(), step: 0 }).eq('id', id);
@@ -2260,7 +2262,7 @@ async function saveNotangka() {
   const wa = document.getElementById('na-wa').value.trim();
   const detail = document.getElementById('na-detail').value.trim();
   const tgl = document.getElementById('na-tgl').value || todayISO();
-  const harga = Number((document.getElementById('na-harga') || {}).value) || 0;
+  const harga = qiAmount((document.getElementById('na-harga') || {}).value || '');
   if (!nama) { showToast('⚠ Nama wajib diisi'); return; }
   if (naSaving) return; naSaving = true;
   const _btn = document.getElementById('na-save-btn'); if (_btn) _btn.disabled = true;
@@ -4174,13 +4176,16 @@ async function tandaiHadir(nama) {
 // ── + Pesanan / Pemasukan cepat (pakai tombol) ──
 let QI_KAT = 'notangka', QI_STATUS = 'dikerjakan', QI_CUST = null, QI_NEW = false, QI_ORDERS = [];
 const QI_KATS = [['notangka', '🎼 Not Angka'], ['pelayanan', '🙏 Pelayanan'], ['website', '💻 Website'], ['lainnya', '✨ Lainnya']];
+const NOM_Q = [40, 65, 80, 85];
+function nomChips(inpId) { return '<div class="hm-pop-q nom-q">' + NOM_Q.map(function (q) { return '<button type="button" onclick="(function(i){if(i){i.value=\'' + q + '\';i.focus();}})(document.getElementById(\'' + inpId + '\'))">' + q + 'k</button>'; }).join('') + '</div>'; }
 function qiAmount(t) {
   const m = String(t || '').trim().match(/^(\d[\d.,]*)\s*(jt|juta|rb|ribu|k)?$/i); if (!m) return 0;
   const u = (m[2] || '').toLowerCase(); let n;
-  if (u) { n = parseFloat(m[1].replace(/\./g, '').replace(',', '.')) * ((u === 'jt' || u === 'juta') ? 1e6 : 1e3); } else n = parseFloat(m[1].replace(/[.,]/g, ''));
+  if (u) { n = parseFloat(m[1].replace(/\./g, '').replace(',', '.')) * ((u === 'jt' || u === 'juta') ? 1e6 : 1e3); } else { n = parseFloat(m[1].replace(/[.,]/g, '')); if (n > 0 && n < 1000) n = n * 1000; } // 65 → 65.000
   return Math.round(n || 0);
 }
 async function bukaQuickIncome() {
+  fillNomChips();
   document.getElementById('qi-sheet').classList.add('open');
   const t = document.getElementById('qi-tgl'); if (!t.value) t.value = todayISO();
   try { QI_ORDERS = (await sb.from('notangka_order').select('*')).data || []; } catch (e) { QI_ORDERS = naData || []; }
@@ -4719,7 +4724,7 @@ function hmSelesai(id) {
     + '<div class="hm-pop-top"><div class="hm-pop-av">' + hmPerson(o.nama) + '</div><div class="hm-pop-info"><b>' + lapEsc(o.nama) + '</b>' + (w ? '<small>WA ·' + w + '</small>' : '') + '<span class="hm-st ' + st.c + '">' + st.t + '</span></div></div>'
     + '<div class="qi-lbl">Harga jasa</div>'
     + '<div class="hm-pop-nom"><span>Rp</span><input id="hm-pop-inp" type="text" inputmode="numeric" placeholder="0" value="' + (j && Number(j.harga) ? Number(j.harga).toLocaleString('id-ID') : '') + '" onkeydown="if(event.key===\'Enter\')hmSimpanHarga(' + id + ')"></div>'
-    + '<div class="hm-pop-q">' + ['25rb', '50rb', '75rb', '100rb'].map(function (q) { return '<button type="button" onclick="document.getElementById(\'hm-pop-inp\').value=\'' + q + '\'">' + q + '</button>'; }).join('') + '</div>'
+    + nomChips('hm-pop-inp')
     + '<div class="hm-pop-btns"><button class="hm-pop-save" onclick="hmSimpanHarga(' + id + ')">💾 Simpan harga</button><button class="hm-pop-go" onclick="hmKonfirm(' + id + ')">✓ Selesai</button></div>'
     + '<div class="hm-pop-note">Simpan harga = pesanan tetap di antrian · Selesai = pesanan selesai + follow-up dimulai</div></div>';
   sh.classList.add('open');
@@ -5089,6 +5094,8 @@ autoBackupBulanan();
     showGroup(ORDER[j]); window.scrollTo({ top: 0 });
   }, { passive: true });
 })();
+function fillNomChips() { ['na-harga', 'qi-nom'].forEach(function (id) { const q = document.getElementById(id + '-q'); if (q) q.outerHTML = nomChips(id); }); }
+fillNomChips(); document.addEventListener('DOMContentLoaded', fillNomChips);
 document.querySelectorAll('.date-hidden').forEach(function (inp) { inp.addEventListener('click', function () { try { if (inp.showPicker) inp.showPicker(); } catch (e) {} }); });
 </script>
 
@@ -5114,7 +5121,7 @@ document.querySelectorAll('.date-hidden').forEach(function (inp) { inp.addEventL
     </div>
     <div class="qi-grid">
       <div id="qi-ket-wrap"><div class="qi-lbl">Keterangan</div><input id="qi-ket" type="text" placeholder="cth. main piano pernikahan"></div>
-      <div><div class="qi-lbl">Nominal (Rp)</div><input id="qi-nom" type="text" inputmode="numeric" placeholder="cth. 50000 / 50rb" onkeydown="if(event.key==='Enter'){event.preventDefault();simpanQuick();}"></div>
+      <div><div class="qi-lbl">Nominal (Rp)</div><input id="qi-nom" type="text" inputmode="numeric" placeholder="cth. 65 = 65rb" onkeydown="if(event.key==='Enter'){event.preventDefault();simpanQuick();}"><div class="hm-pop-q nom-q" id="qi-nom-q"></div></div>
     </div>
     <div class="qi-row"><label>📅</label><input id="qi-tgl" type="date"><button class="qi-save" onclick="simpanQuick()">💾 Simpan</button></div>
     <div id="qi-info" class="qi-prev"></div>
