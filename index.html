@@ -673,6 +673,21 @@
   }
   .na-nm{display:flex;align-items:baseline;gap:5px;flex-wrap:wrap}
   .na-w4{font-size:11.5px;font-weight:600;color:var(--muted)}
+  .na-st{background:linear-gradient(135deg,#fff8e6,#fff);border:1px solid #f0d58a;border-radius:16px;padding:12px;margin-bottom:12px}
+  .na-st-tabs{display:flex;gap:6px;margin-bottom:10px}
+  .na-st-tabs button{flex:1;border:1px solid #f0d58a;background:#fff;border-radius:999px;padding:7px 0;font-weight:700;font-size:12.5px;color:#7a4b00;cursor:pointer;font-family:inherit}
+  .na-st-tabs button.on{background:#2b0714;border-color:#2b0714;color:#fff}
+  .na-st-g{display:grid;grid-template-columns:1.6fr 1fr 1fr;gap:8px}
+  .na-st-g>div{background:#fff;border-radius:12px;padding:8px 10px;border:1px solid #f3e6c4;min-width:0}
+  .na-st-g small{display:block;font-size:10.5px;color:var(--muted);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .na-st-g b{font-size:15px;color:#2b0714}
+  .na-st-rk{margin-top:10px;background:#fff;border-radius:12px;border:1px solid #f3e6c4;padding:6px 10px}
+  .na-st-h{font-size:12px;font-weight:800;color:#7a4b00;padding:4px 0}
+  .na-st-r{display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px dashed #f0e8d8;font-size:13px}
+  .na-st-r .m{width:22px;text-align:center;font-weight:800;color:#7a4b00}
+  .na-st-r .n{flex:1;min-width:0;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .na-st-r .c{font-weight:800;color:#3f7d6a}
+  .na-st-r .t{font-size:12px;color:var(--muted);white-space:nowrap}
   .na-due-tg{display:flex;align-items:center;gap:8px;width:100%;border:1px solid #f0e8d8;background:#fff;border-radius:14px;padding:12px 14px;font-size:14px;font-weight:700;color:#2b0714;cursor:pointer;font-family:inherit;margin-bottom:8px;grid-column:1/-1}
   .na-due-tg b{background:#e3f4ec;color:#1f5a47;border-radius:999px;padding:2px 10px;font-size:13px}
   .na-due-tg i{margin-left:auto;font-style:normal;color:var(--muted);transition:transform .2s;transform:rotate(-90deg)}
@@ -1310,6 +1325,7 @@
           <button class="btn-sm" onclick="toggleNaForm()">Batal</button>
         </div>
       </div>
+      <div id="na-stats"></div>
       <div id="na-todo"></div>
       <div id="na-due"></div>
     </div>
@@ -2093,7 +2109,33 @@ async function hapusPemasukan(id, dariOrder) {
   showToast('✓ Dihapus'); loadPendapatan();
 }
 
+let NA_ST = 'bulan';
+function setNaSt(m) { NA_ST = m; renderNaStats(); }
+function renderNaStats() {
+  const el = document.getElementById('na-stats'); if (!el) return;
+  const ym = todayISO().slice(0, 7);
+  const byId = {}; (naData || []).forEach(function (o) { byId[o.id] = o; });
+  const rows = (naJual || []).filter(function (j) { return (j.kategori || 'notangka') === 'notangka' && (NA_ST === 'semua' || String(j.tanggal).slice(0, 7) === ym); });
+  let omzet = 0, nOrd = 0; const cust = {};
+  rows.forEach(function (j) {
+    const h = Number(j.harga) || 0; omzet += h;
+    if (!j.order_id) return; // total bulanan manual: masuk omzet, tidak masuk ranking
+    nOrd++;
+    const o = byId[j.order_id] || { nama: j.nama, wa: '' };
+    const k = String(o.nama || j.nama || '?').trim().toLowerCase() + '|' + naWa4(o);
+    if (!cust[k]) cust[k] = { nama: o.nama || j.nama, w4: naWa4(o), n: 0, t: 0 };
+    cust[k].n++; cust[k].t += h;
+  });
+  const top = Object.keys(cust).map(function (k) { return cust[k]; }).sort(function (a, b) { return b.n - a.n || b.t - a.t; }).slice(0, 5);
+  const medal = ['🥇', '🥈', '🥉', '4', '5'];
+  el.innerHTML = '<div class="na-st">'
+    + '<div class="na-st-tabs"><button class="' + (NA_ST === 'bulan' ? 'on' : '') + '" onclick="setNaSt(\'bulan\')">Bulan ini</button><button class="' + (NA_ST === 'semua' ? 'on' : '') + '" onclick="setNaSt(\'semua\')">Semua</button></div>'
+    + '<div class="na-st-g"><div><small>💰 Omzet ' + (NA_ST === 'bulan' ? labelBulan(ym) : 'total') + '</small><b>' + fmtRp(omzet) + '</b></div><div><small>🧾 Pesanan</small><b>' + nOrd + '</b></div><div><small>👥 Customer</small><b>' + Object.keys(cust).length + '</b></div></div>'
+    + (top.length ? '<div class="na-st-rk"><div class="na-st-h">🏆 Paling sering order</div>' + top.map(function (c, i) { return '<div class="na-st-r"><span class="m">' + medal[i] + '</span><span class="n">' + lapEsc(c.nama) + (c.w4 ? ' <span class="na-w4">·' + c.w4 + '</span>' : '') + '</span><span class="c">' + c.n + '×</span><span class="t">' + fmtRp(c.t) + '</span></div>'; }).join('') + '</div>' : '<div style="font-size:12px;color:var(--muted);margin-top:8px">Belum ada pesanan ' + (NA_ST === 'bulan' ? 'bulan ini' : '') + '</div>')
+    + '</div>';
+}
 function renderNotangka() {
+  renderNaStats();
   const due = document.getElementById('na-due'); const up = document.getElementById('na-upcoming');
   if (!due) return;
   const today = todayISO();
