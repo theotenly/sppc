@@ -877,6 +877,7 @@
   .act-box .hm-pop-btns .hm-pop-go{margin-top:0}
   .act-box .hm-pop-save{display:block;width:100%;text-align:center;background:#fff;color:#4a0d1a;border:2px solid #e8d3a6;padding:13px;border-radius:16px;font-size:15px;font-weight:800;cursor:pointer;font-family:inherit}
   .act-box .hm-pop-save:hover{background:#fff8e6}
+  .act-box .hm-pop-cancel,.hm-pop-cancel{display:block;width:100%;margin-top:10px;background:none!important;border:none!important;color:#b3402f!important;font-size:12.5px;font-weight:700;text-align:center;justify-content:center;padding:8px 0;cursor:pointer;font-family:inherit;box-shadow:none!important}
   .hm-pop-note{font-size:11px;color:#9a8f7c;text-align:center;margin-top:8px}
   .ab-add-row{display:flex;gap:4px}
   .ab-add-row .ab-add{flex:1}
@@ -4768,7 +4769,8 @@ function hmSelesai(id) {
     + '<div class="hm-pop-nom"><span>Rp</span><input id="hm-pop-inp" type="text" inputmode="numeric" placeholder="0" value="' + (j && Number(j.harga) ? Number(j.harga).toLocaleString('id-ID') : '') + '" onkeydown="if(event.key===\'Enter\')hmSimpanHarga(' + id + ')"></div>'
     + nomChips('hm-pop-inp')
     + '<div class="hm-pop-btns"><button class="hm-pop-save" onclick="hmSimpanHarga(' + id + ')">💾 Simpan harga</button><button class="hm-pop-go" onclick="hmKonfirm(' + id + ')">✓ Selesai</button></div>'
-    + '<div class="hm-pop-note">Simpan harga = pesanan tetap di antrian · Selesai = pesanan selesai + follow-up dimulai</div></div>';
+    + '<div class="hm-pop-note">Simpan harga = pesanan tetap di antrian · Selesai = pesanan selesai + follow-up dimulai</div>'
+    + '<button class="hm-pop-cancel" onclick="hmBatal(' + id + ')">🗑 Batalkan / hapus pesanan</button></div>';
   sh.classList.add('open');
   setTimeout(function () { const i = document.getElementById('hm-pop-inp'); if (i) i.focus(); }, 80);
 }
@@ -4784,6 +4786,23 @@ async function hmSimpanHarga(id) {
     document.getElementById('hm-pop').classList.remove('open');
     showToast('💾 Harga ' + o.nama + ' disimpan · ' + fmtRp(harga) + ' (masih dikerjakan)');
     renderHmOrders();
+  } catch (e) { showToast('⚠ Gagal: ' + e.message); }
+}
+async function hmBatal(id) {
+  const o = HM_ORD.find(function (x) { return x.id === id; }); if (!o) return;
+  const prev = HM_JUAL.filter(function (x) { return x.order_id === id && String(x.tanggal) < String(o.tgl_order); }).sort(function (a, b) { return String(a.tanggal).localeCompare(String(b.tanggal)); }).pop();
+  const pernah = (Number(o.order_count) || 1) > 1 || !!prev;
+  if (!confirm('Batalkan pesanan ' + o.nama + '?\n\n' + (pernah ? 'Pesanan ini dihapus dari antrian. Data customer & riwayat order sebelumnya tetap ada.' : 'Customer baru (belum pernah selesai) → pesanan & datanya dihapus.') + '\nHarga yang sudah disimpan untuk pesanan ini ikut dihapus.')) return;
+  try {
+    const js = HM_JUAL.filter(function (x) { return x.order_id === id && String(x.tanggal) >= String(o.tgl_order); });
+    for (const j of js) { const d = await sb.from('notangka_penjualan').delete().eq('id', j.id); if (d.error) throw new Error(d.error.message); }
+    const back = prev ? String(prev.tanggal).slice(0, 10) : null;
+    const r = pernah ? await sb.from('notangka_order').update(Object.assign({ dikerjakan: false, step: 0, done: true, order_count: Math.max(1, (Number(o.order_count) || 2) - 1) }, back ? { tgl_order: back, tgl_selesai: back } : {})).eq('id', id)
+                     : await sb.from('notangka_order').delete().eq('id', id);
+    if (r.error) throw new Error(r.error.message);
+    { const pp = document.getElementById('hm-pop'); if (pp) pp.classList.remove('open'); }
+    showToast('🗑 Pesanan ' + o.nama + ' dibatalkan');
+    loadHome();
   } catch (e) { showToast('⚠ Gagal: ' + e.message); }
 }
 async function hmKonfirm(id) {
