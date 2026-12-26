@@ -71,6 +71,10 @@
   .lc-m { font-weight:600; font-size:14px; min-width:120px; }
   .lc-n { font-weight:800; color:#4a0d1a; font-size:15px; }
   .lc-t { flex-basis:100%; font-size:12px; color:#777; }
+  .laporan-card.abs-only { opacity:.92; }
+  .laporan-card.abs-only .laporan-top { cursor:default; }
+  .abs-badge { font-size:11px; font-weight:700; color:#1f6b4f; background:#e3f4ec; border-radius:999px; padding:2px 9px; }
+  .abs-note { font-size:12.5px; color:#8a8a8a; padding:0 16px 12px 34px; }
   .pdf-bar { display:flex; gap:8px; align-items:center; margin:8px 0 12px; }
   .pdf-bar select { flex:1; min-width:0; font-size:15px; padding:9px 10px; border:1px solid #e0d6c2; border-radius:10px; background:#fff; font-family:inherit; color:inherit; }
   .pdf-bar button { border:none; background:#4a0d1a; color:#fff; font-weight:700; font-size:14px; padding:10px 14px; border-radius:10px; cursor:pointer; white-space:nowrap; font-family:inherit; }
@@ -250,10 +254,17 @@ let ortuSorted = [];
 let ortuPage = 1;
 const ORTU_PER = 5;
 
+let ORTU_ABS = [];
+function ortuList() {
+  const have = {}; ortuSorted.forEach(function (l) { have[String(l.tanggal).slice(0, 10)] = 1; });
+  const extra = ORTU_ABS.filter(function (t) { return !have[t]; }).map(function (t) { return { tanggal: t, absOnly: true }; });
+  return ortuSorted.concat(extra).sort(function (a, b) { return String(b.tanggal).slice(0, 10).localeCompare(String(a.tanggal).slice(0, 10)); });
+}
 function renderOrtuLaporan() {
   const cont = document.getElementById('laporan-container');
   if (!cont) return;
-  const total = ortuSorted.length;
+  const all = ortuList();
+  const total = all.length;
   if (!total) {
     cont.innerHTML = `<div class="empty-state"><div class="icon">🎹</div><h3>${tr('none_t')}</h3><p>${tr('none_s')}</p></div>`;
     return;
@@ -262,11 +273,22 @@ function renderOrtuLaporan() {
   if (ortuPage > pages) ortuPage = pages;
   if (ortuPage < 1) ortuPage = 1;
   const startI = (ortuPage - 1) * ORTU_PER;
-  const items = ortuSorted.slice(startI, startI + ORTU_PER);
+  const items = all.slice(startI, startI + ORTU_PER);
   const cards = items.map((l, i) => {
     const gi = startI + i;
     const isLatest = gi === 0;
     const isNew = isThisWeek(l.tanggal);
+    if (l.absOnly) return `
+      <div class="laporan-card abs-only">
+        <div class="laporan-top">
+          <div class="laporan-date-wrap">
+            <div class="date-dot"></div>
+            <div class="laporan-date">${formatTglShort(l.tanggal)}</div>
+            <span class="abs-badge">✓ ${LANG === 'en' ? 'Attended' : 'Hadir'}</span>
+          </div>
+        </div>
+        <div class="abs-note">${LANG === 'en' ? 'Lesson attended · notes not written yet' : 'Les hadir · catatan materi belum ditulis'}</div>
+      </div>`;
     return `
       <div class="laporan-card${isLatest ? ' latest' : ''}">
         <div class="laporan-top${isLatest ? ' open' : ''}" onclick="toggleCard(this)">
@@ -322,15 +344,19 @@ async function loadFamily(murid, laporan) {
 // ── Jumlah les bulan ini & bulan lalu (dari absensi) ──
 async function loadLesCount(nama) {
   const el = document.getElementById('les-count'); if (!el) return;
-  el.innerHTML = '';
+  el.innerHTML = ''; ORTU_ABS = [];
   const now = new Date();
   const ym = function (d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); };
   const cur = ym(now); const prevD = new Date(now.getFullYear(), now.getMonth() - 1, 1); const prev = ym(prevD);
   let rows = [];
   try {
-    const r = await sb.from('absensi_harian').select('tanggal,jenis,jumlah,nama').ilike('nama', String(nama).trim()).gte('tanggal', prev + '-01').order('tanggal');
+    const r = await sb.from('absensi_harian').select('tanggal,jenis,jumlah,nama').ilike('nama', String(nama).trim()).gte('tanggal', ym(new Date(now.getFullYear(), now.getMonth() - 5, 1)) + '-01').order('tanggal');
     rows = (r.data || []).filter(function (x) { const j = String(x.jenis || 'hadir').toLowerCase(); return !(j === 'sf' || j === 'fee' || j === 'schedule' || j === 'schedule_fee') && (Number(x.jumlah) || 0) > 0; });
   } catch (e) { return; }
+  { const seen = {}; rows.forEach(function (x) { const t = String(x.tanggal).slice(0, 10); if (!seen[t]) { seen[t] = 1; ORTU_ABS.push(t); } }); }
+  // laporan tanpa absensi tetap dihitung sebagai les (sama seperti rekap di dashboard)
+  { const ad = {}; ORTU_ABS.forEach(function (t) { ad[t] = 1; }); ortuSorted.forEach(function (l) { const t = String(l.tanggal).slice(0, 10); if (!ad[t]) { ad[t] = 1; rows.push({ tanggal: t, jumlah: 1, lap: true }); } }); rows.sort(function (a, b) { return String(a.tanggal).localeCompare(String(b.tanggal)); }); }
+  renderOrtuLaporan();
   const MS = LANG === 'en' ? ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'] : ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
   const line = function (m) {
     const rs = rows.filter(function (x) { return String(x.tanggal).slice(0, 7) === m; });
