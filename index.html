@@ -608,6 +608,23 @@
   .hm-hero-btns button{border:none;border-radius:999px;padding:10px 16px;font-weight:800;font-size:13.5px;cursor:pointer;font-family:inherit;background:linear-gradient(135deg,#f3d58a,#C9A24D);color:#2b0714}
   .hm-hero-btns button+button{background:rgba(255,255,255,.16);color:#fff}
   .hm-hero-art{position:absolute;right:18px;top:22px;font-size:54px;filter:drop-shadow(0 6px 10px rgba(0,0,0,.3))}
+  .hm-ctx{display:flex;align-items:center;gap:12px;margin-top:14px;background:linear-gradient(135deg,#fff8e6,#fff);border:1.5px solid #e8c873;border-radius:18px;padding:12px 14px;cursor:pointer}
+  .hm-ctx-ic{width:42px;height:42px;border-radius:14px;background:#2b0714;color:#fff;display:flex;align-items:center;justify-content:center;font-size:20px;flex:0 0 auto}
+  .hm-ctx b{display:block;font-size:14.5px;color:#2b0714}.hm-ctx small{font-size:12px;color:var(--muted)}
+  .hm-ctx>div{flex:1;min-width:0}
+  .hm-ctx-go{font-weight:800;font-size:13px;color:#7a4b00;white-space:nowrap}
+  .hm-cari{border:1px solid #eadfca;background:#fff;border-radius:50%;width:38px;height:38px;font-size:16px;cursor:pointer;flex:0 0 auto;margin-left:auto}
+  .pl-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+  .act-box .pl-grid button{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 2px;border:none;background:none;font-size:11.5px;font-weight:700;color:#2b0714;cursor:pointer;font-family:inherit;width:auto;text-align:center}
+  .act-box .pl-grid button span{width:44px;height:44px;border-radius:14px;background:#f6efe1;display:flex;align-items:center;justify-content:center;font-size:20px;margin:0}
+  .cari-box{max-height:80vh;overflow:auto}
+  #cari-inp{width:100%;font-size:16px;padding:12px 14px;border:1.5px solid #e3d3ae;border-radius:14px;margin-bottom:8px}
+  .act-box #cari-res>button,.cari-r{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;padding:10px 6px;border:none;border-bottom:1px solid #f3ead8;background:none;text-align:left;font-size:14px;font-weight:700;color:#2b0714;cursor:pointer;font-family:inherit}
+  .act-box #cari-res small{font-size:11px;color:var(--muted);font-weight:600}
+  .cari-r>div{display:flex;gap:6px}
+  .act-box .cari-r button{width:auto;padding:6px 10px;border-radius:10px;border:1px solid #e3d3ae;background:#fff;font-size:12px;font-weight:700;color:#2b0714;cursor:pointer;display:inline-block}
+  .cari-none{text-align:center;color:var(--muted);font-size:13px;padding:14px}
+  .cari-btn{right:60px!important}
   .hm-cards{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
   .hm-card{background:#fff;border:1px solid #f0e6d4;border-radius:22px;padding:14px;cursor:pointer;transition:transform .12s}
   .hm-card:active{transform:scale(.98)}
@@ -978,6 +995,7 @@
       <p>Kelola murid & kirim laporan progress</p>
     </div>
   </div>
+  <button class="share-page-btn cari-btn" onclick="event.stopPropagation();bukaCari()" title="Cari" aria-label="Cari">🔍</button>
   <button class="share-page-btn" onclick="event.stopPropagation();salinLinkHalaman()" title="Salin link halaman ini">🔗</button>
 </header>
 
@@ -985,6 +1003,7 @@
   <div class="hm-top">
     <img id="home-logo" alt="SPPC" class="hm-logo">
     <div class="hm-hello"><div class="hm-greet" id="hm-greet">Halo,</div><div class="hm-name">Stanley 👋</div></div>
+    <button class="hm-cari" onclick="bukaCari()" aria-label="Cari">🔍</button>
     <div class="hm-date" id="hm-date"></div>
   </div>
   <div class="hm-hero" onclick="showPage('laporan')">
@@ -994,6 +1013,7 @@
     <div class="hm-hero-btns"><button onclick="event.stopPropagation();showPage('laporan')">📝 Isi laporan</button><button onclick="event.stopPropagation();showPage('absensi')">✓ Absensi</button></div>
     <div class="hm-hero-art">🎹</div>
   </div>
+  <div id="hm-ctx"></div>
   <div class="hm-cards">
     <div class="hm-card" onclick="showPage('bayar')"><div class="hm-card-h"><span class="hm-ic red">🧾</span><div><b>Belum bayar</b><small>Invoice</small></div><span class="hm-chev">›</span></div><div class="hm-card-n" id="hm-bayar-n">–</div><div class="hm-card-s" id="hm-bayar-s"></div></div>
     <div class="hm-card" onclick="showPage('notangka')"><div class="hm-card-h"><span class="hm-ic gold">🎼</span><div><b>Not Angka</b><small>Follow-up</small></div><span class="hm-chev">›</span></div><div class="hm-card-n" id="hm-fu-n">–</div><div class="hm-card-s" id="hm-fu-s"></div></div>
@@ -1012,7 +1032,7 @@
   <button class="tab-btn" data-group="home" onclick="goHome()"><span class="gb-ic">🏠</span><span class="gb-lb">Beranda</span></button>
   <button class="tab-btn active" data-group="isi" onclick="showGroup('isi')"><span class="gb-ic">📝</span><span class="gb-lb">Isi Data</span></button>
   <button class="tab-btn gb-plus" data-group="plus" onclick="bukaPlusSheet()"><span class="gb-plus-c">＋</span></button>
-  <button class="tab-btn" data-group="notangka" onclick="showPage('notangka')"><span class="gb-ic">🎼</span><span class="gb-lb">Not Angka</span></button>
+  <button class="tab-btn" data-group="uang" onclick="showGroup('uang')"><span class="gb-ic">🧾</span><span class="gb-lb">Tagihan</span></button>
   <button class="tab-btn" data-group="lainnya" onclick="bukaLainnya()"><span class="gb-ic">☰</span><span class="gb-lb">Lainnya</span></button>
 </div>
 <div class="act-sheet" id="plus-sheet" onclick="if(event.target===this)this.classList.remove('open')"><div class="act-box">
@@ -1021,10 +1041,25 @@
   <button onclick="tutupSheets();showPage('absensi')"><span class="a2">✓</span><div><b>Absensi</b><small>Tandai murid hadir</small></div></button>
   <button onclick="tutupSheets();bukaQuickIncome()"><span class="a3">🎼</span><div><b>Pesanan / Pemasukan</b><small>Not angka, pelayanan, website</small></div></button>
   <button onclick="tutupSheets();bukaCatatan('')"><span class="a4">📝</span><div><b>Catatan tagihan</b><small>Transport tambahan, ganti durasi, dll</small></div></button>
+  <div class="act-title" style="margin-top:10px">Buka cepat</div>
+  <div class="pl-grid">
+    <button onclick="tutupSheets();showPage('invoice')"><span>🧾</span>Invoice</button>
+    <button onclick="tutupSheets();showPage('rekap')"><span>📊</span>Rekap</button>
+    <button onclick="tutupSheets();showPage('bayar')"><span>💰</span>Bayar</button>
+    <button onclick="tutupSheets();showPage('notangka')"><span>🎼</span>Not Angka</button>
+    <button onclick="tutupSheets();showPage('murid')"><span>👥</span>Murid</button>
+    <button onclick="tutupSheets();showPage('pendapatan')"><span>📈</span>Pendapatan</button>
+    <button onclick="tutupSheets();showPage('pemasukan')"><span>💵</span>Pemasukan</button>
+    <button onclick="tutupSheets();bukaCari()"><span>🔍</span>Cari</button>
+  </div>
+</div></div>
+<div class="act-sheet" id="cari-sheet" onclick="if(event.target===this)this.classList.remove('open')"><div class="act-box cari-box">
+  <input id="cari-inp" type="search" placeholder="🔍 Cari halaman, murid, customer…" oninput="cariRender()" autocomplete="off">
+  <div id="cari-res"></div>
 </div></div>
 <div class="act-sheet" id="lainnya-sheet" onclick="if(event.target===this)this.classList.remove('open')"><div class="act-box">
   <div class="act-title">Lainnya</div>
-  <button onclick="tutupSheets();showGroup('uang')"><span class="a2">💰</span><div><b>Keuangan</b><small>Invoice, bayar, rekap, pemasukan</small></div></button>
+  <button onclick="tutupSheets();showPage('notangka')"><span class="a3">🎼</span><div><b>Not Angka</b><small>Pesanan, follow-up, customer</small></div></button>
   <button onclick="tutupSheets();showPage('murid')"><span class="a1">👥</span><div><b>Data Murid</b><small>Tambah, edit, grup, tarif</small></div></button>
   <button onclick="tutupSheets();showPage('pendapatan')"><span class="a3">💰</span><div><b>Pendapatan & Jasa</b><small>Kalender omzet, history</small></div></button>
   <button onclick="tutupSheets();showPage('setting')"><span class="a4">⚙️</span><div><b>Setting</b><small>Penagihan & backup</small></div></button>
@@ -1801,7 +1836,7 @@ function showToast(msg) {
 // ── Tabs ──────────────────────────────────────────────
 const NAV_GROUPS = {
   isi:   { label: '📝 Isi Data', pages: [['laporan','📋 Laporan'],['absensi','🗓️ Absensi']] },
-  uang:  { label: '💰 Keuangan', pages: [['invoice','🧾 Invoice'],['bayar','💰 Bayar'],['rekap','📊 Rekap'],['pemasukan','📈 Pemasukan'],['setting','⚙️ Setting', true]] },
+  uang:  { label: '🧾 Tagihan', pages: [['invoice','🧾 Invoice'],['bayar','💰 Bayar'],['rekap','📊 Rekap'],['pemasukan','📈 Pemasukan'],['setting','⚙️ Setting', true]] },
   murid: { label: '👥 Murid', pages: [['murid','👥 Data Murid']] },
   notangka: { label: '🎼 Not Angka', pages: [['notangka','🎼 Order & Follow-up'],['pendapatan','💰 Pendapatan & Jasa']] }
 };
@@ -2552,7 +2587,7 @@ function showPage(name) {
       void pg.offsetWidth; pg.classList.add(dir);
     }
   }
-  { const nk = (group === 'murid' || group === 'uang') ? 'lainnya' : group; document.querySelectorAll('#group-bar .tab-btn').forEach(b => b.classList.toggle('active', b.getAttribute('data-group') === nk)); }
+  { const nk = (group === 'murid' || group === 'notangka') ? 'lainnya' : group; document.querySelectorAll('#group-bar .tab-btn').forEach(b => b.classList.toggle('active', b.getAttribute('data-group') === nk)); }
   buildSubtabs(group, name);
   if (name === 'murid') renderStudentList();
   if (name === 'laporan') loadLapToday();
@@ -4558,6 +4593,7 @@ async function loadHome() {
   } catch (e) {}
   // pesanan berjalan
   try { renderHmOrders(); } catch (e) {}
+  try { renderHmCtx(d); } catch (e) {}
   // follow-up
   try {
     const na = (await sb.from('notangka_order').select('tgl_order,tgl_selesai,step,done,silent,dikerjakan')).data || [];
@@ -4614,6 +4650,57 @@ function renderHmKelas(list) {
         + (x.done ? '' : '<em class="k-note">♪</em>') + '</button>';
     }).join('') + '</div></div>';
   hmInitScroll(el);
+}
+// ── Beranda: kartu rekap yang muncul menjelang/awal bulan ──
+async function renderHmCtx(d) {
+  const el = document.getElementById('hm-ctx'); if (!el) return;
+  const day = d.getDate();
+  if (day < 25 && day > 7) { el.innerHTML = ''; return; }
+  const t = day >= 25 ? d : new Date(d.getFullYear(), d.getMonth() - 1, 1);
+  const ym = t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0');
+  let nInv = 0, nCat = 0;
+  try { nInv = (await sb.from('invoice').select('id', { count: 'exact', head: true }).eq('bulan', ym)).count || 0; } catch (e) {}
+  try { nCat = ((await sb.from('catatan_tagihan').select('id,selesai,tanggal').gte('tanggal', ym + '-01')).data || []).filter(function (c) { return !c.selesai && String(c.tanggal).slice(0, 7) === ym; }).length; } catch (e) {}
+  const sub = (nInv ? nInv + ' invoice sudah dibuat' : 'Belum ada invoice') + (nCat ? ' · ' + nCat + ' catatan belum diproses' : '');
+  el.innerHTML = '<div class="hm-ctx" onclick="bukaRekapBulan(\'' + ym + '\')"><span class="hm-ctx-ic">🧾</span><div><b>Rekap & invoice ' + labelBulan(ym) + '</b><small>' + sub + '</small></div><span class="hm-ctx-go">Buka ›</span></div>';
+}
+function bukaRekapBulan(ym) {
+  const inp = document.getElementById('invoice-tgl'); if (inp) { inp.value = ym + '-01'; try { syncDateDisplay('invoice-tgl'); } catch (e) {} }
+  showPage('invoice');
+  try { if (typeof loadInvBuat === 'function') loadInvBuat(); } catch (e) {}
+}
+// ── Cari cepat: halaman, murid, customer not angka ──
+const CARI_PAGES = [['laporan','📋 Isi laporan','laporan catatan materi'],['absensi','🗓️ Absensi','hadir absen kehadiran'],['invoice','🧾 Buat invoice','invoice tagihan rekap bulanan'],['rekap','📊 Rekap','rekap tagihan bulanan'],['bayar','💰 Bayar','bayar lunas pembayaran belum bayar'],['pemasukan','💵 Pemasukan','pemasukan omzet bulanan'],['murid','👥 Data murid','murid tarif grup tambah edit'],['notangka','🎼 Not Angka','not angka pesanan order follow up customer keranjang'],['pendapatan','📈 Pendapatan & jasa','pendapatan jasa kalender omzet'],['setting','⚙️ Setting','setting backup pengaturan']];
+let CARI_NA = null;
+async function bukaCari() {
+  tutupSheets();
+  document.getElementById('cari-sheet').classList.add('open');
+  const i = document.getElementById('cari-inp'); i.value = ''; cariRender(); setTimeout(function () { i.focus(); }, 60);
+  if (!CARI_NA) { try { CARI_NA = (await sb.from('notangka_order').select('id,nama,wa').order('nama')).data || []; } catch (e) { CARI_NA = []; } }
+}
+function cariRender() {
+  const q = (document.getElementById('cari-inp').value || '').toLowerCase().trim();
+  const out = [];
+  CARI_PAGES.forEach(function (p) { if (!q || (p[1] + ' ' + p[2]).toLowerCase().indexOf(q) >= 0) out.push('<button onclick="tutupSheets();showPage(\'' + p[0] + '\')"><span>' + p[1] + '</span><small>Halaman</small></button>'); });
+  if (q) {
+    (students || []).filter(function (m) { return String(m.nama).toLowerCase().indexOf(q) >= 0; }).slice(0, 6).forEach(function (m) {
+      const nm = String(m.nama).replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;');
+      out.push('<div class="cari-r"><span>👤 ' + lapEsc(m.nama) + '</span><div><button onclick="tutupSheets();hmBukaLaporan(\'' + m.id + '\')">Laporan</button><button onclick="tutupSheets();cariInvoice(\'' + nm + '\')">Invoice</button></div></div>');
+    });
+    (CARI_NA || []).filter(function (o) { return String(o.nama || '').toLowerCase().indexOf(q) >= 0 || String(o.wa || '').replace(/\D/g, '').indexOf(q.replace(/\D/g, '') || '~') >= 0; }).slice(0, 6).forEach(function (o) {
+      const nm = String(o.nama || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;');
+      out.push('<button onclick="tutupSheets();cariCustomer(\'' + nm + '\')"><span>🎼 ' + lapEsc(o.nama) + ' <span class="na-w4">·' + naWa4(o) + '</span></span><small>Customer not angka</small></button>');
+    });
+  }
+  document.getElementById('cari-res').innerHTML = out.length ? out.join('') : '<div class="cari-none">Tidak ada yang cocok</div>';
+}
+function cariInvoice(nama) {
+  showPage('invoice');
+  setTimeout(function () { const s = document.getElementById('inv-buat-search'); if (s) { s.value = nama; try { filterInvBuat(); } catch (e) {} } }, 600);
+}
+function cariCustomer(nama) {
+  showPage('notangka');
+  setTimeout(function () { const s = document.getElementById('na-list-search'); if (s) { s.value = nama; try { renderNaList(); } catch (e) {} s.scrollIntoView({ behavior: 'smooth', block: 'center' }); } }, 500);
 }
 function hmBukaLaporan(id) {
   showPage('laporan');
