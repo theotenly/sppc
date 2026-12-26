@@ -916,6 +916,23 @@
   .iae>summary{cursor:pointer;font-size:13px;font-weight:700;color:#4a0d1a;padding:4px 0}
   .iae-l{margin-top:6px;background:#fffaf0;border-radius:12px;padding:6px 10px}
   .iae-l summary{font-size:12.5px}
+  .ical-mode{display:flex;gap:6px;margin:8px 0 4px}
+  .ical-mode button{flex:1;border:1px solid #e3d3ae;background:#fff;border-radius:999px;padding:7px 0;font-size:12.5px;font-weight:700;color:#2b0714;cursor:pointer;font-family:inherit}
+  .ical-mode button.on{background:#3f7d6a;border-color:#3f7d6a;color:#fff}
+  .ical-mode button.on.sf{background:#c2410c;border-color:#c2410c}
+  .ical-sum{font-size:11.5px;color:var(--muted);margin:2px 0 4px}
+  .ical-g{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+  .ical-w{font-size:10.5px;font-weight:700;color:var(--muted);text-align:center}
+  .ical-d{position:relative;aspect-ratio:1;min-height:34px;border:1px solid #eadfca;background:#fff;border-radius:10px;font-size:13px;font-weight:700;color:#2b0714;cursor:pointer;padding:0;font-family:inherit;line-height:1}
+  .ical-d i{position:absolute;bottom:1px;left:0;right:0;font-style:normal;font-size:8.5px}
+  .ical-d em{position:absolute;top:-5px;right:-4px;font-style:normal;font-size:8.5px;font-weight:800;background:#c2410c;color:#fff;border-radius:6px;padding:1px 3px}
+  .ical-d.h{background:#3f7d6a;border-color:#3f7d6a;color:#fff}
+  .ical-d.lap{background:#fff3cf;border:1.5px dashed #d9a54a;color:#7a4b00}
+  .ical-d.sf:not(.h){border-color:#c2410c}
+  .ical-d.td{box-shadow:0 0 0 2px #c9a24d}
+  .ical-d.busy{opacity:.45}
+  .ical-k{display:inline-block;width:10px;height:10px;border-radius:3px;vertical-align:-1px;border:1px solid #eadfca}
+  .ical-k.h{background:#3f7d6a;border-color:#3f7d6a}.ical-k.lap{background:#fff3cf;border:1px dashed #d9a54a}.ical-k.sf{background:#c2410c;border-color:#c2410c}
   .iae-m{padding:6px 0;border-top:1px dashed #eadfca}
   .iae-m:first-of-type{border-top:none}
   .iae-m>b{font-size:12.5px;color:#2b0714}
@@ -2796,22 +2813,57 @@ function invAbsEditorHTML(en, key) {
   const ok = key ? 'L:' + en.title : 'D';
   const ym = invBulan(), y = +ym.slice(0, 4), mo = +ym.slice(5, 7);
   const last = new Date(y, mo, 0).getDate();
-  const M = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
+  const lead = (new Date(y, mo - 1, 1).getDay() + 6) % 7; // Senin = kolom pertama
+  const today = todayISO();
   const okJs = ok.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;');
-  return '<details class="iae' + (key ? ' iae-l' : '') + '"' + (window._iaeOpenMap[ok] ? ' open' : '') + ' ontoggle="window._iaeOpenMap[\'' + okJs + '\']=this.open"><summary>' + (key ? '✏️ Edit / tambah tanggal' : '🗓️ Edit tanggal absensi ' + labelBulan(ym)) + '</summary>'
+  const mode = window._iaeMode === 'sf' ? 'sf' : 'hadir';
+  return '<details class="iae' + (key ? ' iae-l' : '') + '"' + (window._iaeOpenMap[ok] ? ' open' : '') + ' ontoggle="window._iaeOpenMap[\'' + okJs + '\']=this.open"><summary>' + (key ? '✏️ Edit tanggal & fee' : '🗓️ Edit tanggal absensi ' + labelBulan(ym)) + '</summary>'
+    + '<div class="ical-mode"><button class="' + (mode === 'hadir' ? 'on' : '') + '" onclick="setIcalMode(\'hadir\')">✓ Hadir</button><button class="' + (mode === 'sf' ? 'on sf' : '') + '" onclick="setIcalMode(\'sf\')">⏰ Schedule fee</button></div>'
     + en.members.map(function (m) {
-      const k = String(m.nama).trim().toLowerCase(), nm = String(m.nama).replace(/'/g, "\\'");
-      const rows = (INV_TGL[k] || []).filter(function (x) { return !x.sf; }).sort(function (a, b) { return String(a.t).localeCompare(String(b.t)); });
-      const lo = invLapOnly(m);
-      const chip = function (t, extra, cls, btn) { const d = new Date(String(t).slice(0, 10) + 'T00:00:00'); return '<span class="iae-c ' + (cls || '') + '">' + d.getDate() + ' ' + M[d.getMonth()] + (extra || '') + btn + '</span>'; };
+      const k = String(m.nama).trim().toLowerCase(), nm = String(m.nama).replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;');
+      const byDay = {};
+      (INV_TGL[k] || []).forEach(function (x) { const d = String(x.t).slice(0, 10); const o = byDay[d] = byDay[d] || {}; if (x.sf) o.sf = true; else { o.h = true; if (x.mode) o.mode = x.mode; } });
+      invLapOnly(m).forEach(function (t) { const d = String(t).slice(0, 10); const o = byDay[d] = byDay[d] || {}; if (!o.h) o.lap = true; });
+      let nH = 0, nS = 0; Object.keys(byDay).forEach(function (d) { if (byDay[d].h) nH++; if (byDay[d].sf) nS++; });
+      let cells = '';
+      ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'].forEach(function (w) { cells += '<span class="ical-w">' + w + '</span>'; });
+      for (let i = 0; i < lead; i++) cells += '<span></span>';
+      for (let d = 1; d <= last; d++) {
+        const ds = ym + '-' + String(d).padStart(2, '0'), o = byDay[ds] || {};
+        const cls = 'ical-d' + (o.h ? ' h' : '') + (o.lap ? ' lap' : '') + (o.sf ? ' sf' : '') + (ds === today ? ' td' : '');
+        const tip = o.h ? 'Hadir' : o.lap ? 'Ada laporan, belum diabsen' : '';
+        cells += '<button class="' + cls + '" title="' + tip + '" onclick="invCalTap(\'' + nm + '\',\'' + ds + '\',this)">' + d
+          + (o.mode === 'online' ? '<i>💻</i>' : o.mode === 'trial' ? '<i>T</i>' : o.lap ? '<i>📝</i>' : '') + (o.sf ? '<em>fee</em>' : '') + '</button>';
+      }
       return '<div class="iae-m">' + (en.members.length > 1 ? '<b>' + lapEsc(m.nama) + '</b>' : '')
-        + '<div class="iae-chips">'
-        + rows.map(function (x) { return chip(x.t, x.mode === 'online' ? ' 💻' : x.mode === 'trial' ? ' trial' : '', '', '<button title="Hapus absensi tanggal ini" onclick="invAbsHapus(\'' + nm + '\',\'' + x.t + '\')">✕</button>'); }).join('')
-        + lo.map(function (t) { return chip(t, ' 📝', 'lo', '<button title="Jadikan absensi hadir" onclick="invAbsTambah(\'' + nm + '\',\'' + t + '\')">＋</button>'); }).join('')
-        + (rows.length || lo.length ? '' : '<span class="iae-none">Belum ada absensi</span>')
-        + '</div><div class="iae-add"><input type="date" id="iae-' + key + k.replace(/[^a-z0-9]/g, '_') + '" min="' + ym + '-01" max="' + ym + '-' + String(last).padStart(2, '0') + '" value="' + ym + '-01"><button onclick="invAbsTambah(\'' + nm + '\',document.getElementById(\'iae-' + key + k.replace(/[^a-z0-9]/g, '_') + '\').value)">＋ Tambah hadir</button></div></div>';
+        + '<div class="ical-sum">' + nH + ' hadir' + (nS ? ' · ' + nS + ' fee' : '') + '</div>'
+        + '<div class="ical-g">' + cells + '</div></div>';
     }).join('')
-    + '<div class="iae-note">📝 = ada laporan tapi belum diabsen (tap ＋ untuk jadikan hadir) · ✕ = hapus absensi · invoice dihitung ulang otomatis</div></details>';
+    + '<div class="iae-note">Tap tanggal untuk tambah, tap lagi untuk hapus. <span class="ical-k h"></span> hadir · <span class="ical-k lap"></span> ada laporan belum diabsen · <span class="ical-k sf"></span> schedule fee. Pilih mode ⏰ untuk mengisi fee.</div></details>';
+}
+function setIcalMode(m) {
+  window._iaeMode = m;
+  document.querySelectorAll('.ical-mode').forEach(function (b) { b.children[0].className = m === 'hadir' ? 'on' : ''; b.children[1].className = m === 'sf' ? 'on sf' : ''; });
+}
+let _icalBusy = false;
+async function invCalTap(nama, tgl, btn) {
+  if (_icalBusy) return; _icalBusy = true;
+  if (btn) btn.classList.add('busy');
+  const sf = window._iaeMode === 'sf';
+  try {
+    if (sf) {
+      const ex = await sb.from('absensi_harian').select('id,jenis').eq('tanggal', tgl).ilike('nama', nama);
+      const ids = (ex.data || []).filter(function (r) { const j = String(r.jenis || '').toLowerCase(); return j === 'sf' || j === 'fee' || j === 'schedule' || j === 'schedule_fee'; }).map(function (r) { return r.id; });
+      if (ids.length) { const r = await sb.from('absensi_harian').delete().in('id', ids); if (r.error) throw new Error(r.error.message); showToast('Schedule fee ' + fmtDMY(tgl) + ' dihapus'); }
+      else { try { await ensureRoster(nama); } catch (e) {} const r = await sb.from('absensi_harian').insert({ tanggal: tgl, nama: nama, jenis: 'sf', jumlah: 1, waktu: new Date().toISOString() }); if (r.error) throw new Error(r.error.message); showToast('⏰ Schedule fee ' + fmtDMY(tgl) + ' ditambahkan'); }
+    } else {
+      const ex = await sb.from('absensi_harian').select('id').eq('tanggal', tgl).ilike('nama', nama).eq('jenis', 'hadir');
+      if (ex.data && ex.data.length) { const r = await sb.from('absensi_harian').delete().in('id', ex.data.map(function (x) { return x.id; })); if (r.error) throw new Error(r.error.message); showToast('Absensi ' + fmtDMY(tgl) + ' dihapus'); }
+      else { try { await ensureRoster(nama); } catch (e) {} const r = await sb.from('absensi_harian').insert({ tanggal: tgl, nama: nama, jenis: 'hadir', jumlah: 1, waktu: new Date().toISOString(), mode: '' }); if (r.error) throw new Error(r.error.message); showToast('✓ ' + nama + ' hadir ' + fmtDMY(tgl)); }
+    }
+    await invAbsRefresh();
+  } catch (e) { showToast('⚠ Gagal: ' + e.message); if (btn) btn.classList.remove('busy'); }
+  finally { _icalBusy = false; }
 }
 async function invAbsRefresh() {
   const ov = document.getElementById('inv-overlay');
