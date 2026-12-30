@@ -467,6 +467,14 @@
   .pd-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
   .pd-form .field{margin:0}
   /* ── Pendapatan & Jasa: playful ── */
+  #na-todo{position:relative}
+  #na-todo.swiping{overflow:clip}
+  #na-todo .inv-entity{touch-action:pan-y}
+  #na-todo .sw-card{position:relative;z-index:2;will-change:transform}
+  .sw-under{position:absolute;z-index:1;border-radius:16px;display:flex;align-items:center;padding:0 12px;font-size:13px;font-weight:800;color:#fff;box-sizing:border-box;pointer-events:none}
+  .sw-under.ok{background:#6fae93;justify-content:flex-start}.sw-under.ok.siap{background:#1f8a5b}
+  .sw-under.no{background:#d39a90;justify-content:flex-end}.sw-under.no.siap{background:#b3402f}
+  @media (hover:none){#na-todo:has(.inv-entity)::after{content:'Geser kartu: kanan ✓ selesai · kiri 🗑 batal';display:block;grid-column:1/-1;text-align:center;font-size:11px;color:var(--muted);padding:2px 0 6px}}
   .na-done-box{flex-basis:100%;display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px;padding:10px;background:#fff8e6;border:1px dashed #e8c873;border-radius:12px;font-size:13px;font-weight:600;color:#7a4b00}
   .na-done-box input{flex:1;min-width:120px;padding:8px 10px;border:1px solid #e8c873;border-radius:10px;font-family:inherit}
   #na-todo .inv-entity{flex-wrap:wrap}
@@ -645,6 +653,13 @@
   #group-bar .gb-plus{flex:0 0 72px;padding:0!important;background:none!important;position:relative}
   .gb-plus-c{width:60px;height:60px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:700;color:#2b0714;background:linear-gradient(135deg,#f3d58a,#C9A24D);box-shadow:0 8px 20px rgba(201,162,77,.5);border:4px solid #faf5ee;transform:translateY(-22px)}
   #group-bar .gb-plus:active .gb-plus-c{transform:translateY(-22px) scale(.94)}
+  .mph{position:fixed;z-index:9999;background:#2b0714;border-radius:14px;display:flex;align-items:center;justify-content:center;pointer-events:none;box-shadow:0 10px 30px rgba(31,138,91,.35)}
+  .mph-ck{color:#fff;font-size:28px;font-weight:900;line-height:1}
+  .mph-ring{position:fixed;z-index:9998;border-radius:50%;border:3px solid #1f8a5b;pointer-events:none}
+  .mph-chip{position:fixed;z-index:10000;pointer-events:none;background:#fff;color:#1f6b4f;font-weight:900;font-size:17px;padding:7px 14px;border-radius:999px;box-shadow:0 8px 24px rgba(0,0,0,.18);border:2px solid #bfe7d2;white-space:nowrap;opacity:0}
+  .act-box,.qi-box{position:relative;touch-action:pan-y}
+  .act-box::before,.qi-box::before{content:'';display:block;width:42px;height:5px;border-radius:3px;background:#e2d8c6;margin:-6px auto 10px}
+  @media (min-width:641px){ .act-box::before,.qi-box::before{display:none} }
   .act-sheet{display:none;position:fixed;inset:0;background:rgba(20,5,10,.45);z-index:240;align-items:flex-end;justify-content:center}
   .act-sheet.open{display:flex}
   .act-box{background:#fff;width:100%;max-width:480px;border-radius:24px 24px 0 0;padding:16px 14px calc(18px + env(safe-area-inset-bottom));animation:qiUp .2s ease-out}
@@ -2353,7 +2368,7 @@ async function reorderNotangka(id) {
   const hs = prompt('Harga jasa order ini (Rp)? Kosongkan kalau belum tahu.', '');
   if (hs === null) return;
   try { await sb.from('notangka_order').update({ step: 0, done: false, silent: false, tgl_order: todayISO(), tgl_selesai: null, dikerjakan: true, order_count: cnt }).eq('id', id);
-    await catatPenjualan(id, o ? o.nama : '', todayISO(), '', Number(String(hs).replace(/[^0-9]/g, '')) || 0, 'baru');
+    await catatPenjualan(id, o ? o.nama : '', todayISO(), '', qiAmount(hs), 'baru');
     showToast('✓ Order baru (' + cnt + '×) · masuk Perlu Dikerjakan'); loadNotangka(); }
   catch (e) { showToast('⚠ Gagal: ' + e.message); }
 }
@@ -2384,10 +2399,61 @@ function selesaiDikerjakan(id) {
   card.appendChild(box);
   setTimeout(function () { const i = box.querySelector('input'); if (i) i.focus(); }, 50);
 }
+// ── Geser kartu "Perlu dikerjakan": kanan = selesai, kiri = batal ──
+(function () {
+  let card = null, under = null, id = 0, sx = 0, sy = 0, dx = 0, arah = '', batas = 60;
+  function buatAlas() {
+    under = document.createElement('div'); under.className = 'sw-under';
+    under.style.cssText = 'left:' + card.offsetLeft + 'px;top:' + card.offsetTop + 'px;width:' + card.offsetWidth + 'px;height:' + card.offsetHeight + 'px';
+    card.parentElement.appendChild(under); card.parentElement.classList.add('swiping'); card.classList.add('sw-card');
+  }
+  function kembali(c, u) {
+    c.style.transition = 'transform .22s cubic-bezier(.2,.9,.3,1.2)'; c.style.transform = '';
+    setTimeout(function () { c.style.transition = ''; c.classList.remove('sw-card'); if (u) u.remove(); const w = document.getElementById('na-todo'); if (w && !w.querySelector('.sw-under')) w.classList.remove('swiping'); }, 230);
+  }
+  document.addEventListener('touchstart', function (e) {
+    card = null; under = null; arah = ''; dx = 0;
+    if (e.touches.length !== 1 || !e.target.closest) return;
+    const c = e.target.closest('#na-todo .inv-entity');
+    if (!c || c.classList.contains('sw-card') || c.querySelector('.na-done-box') || e.target.closest('input,.more-wrap')) return;
+    card = c; id = Number(c.id.replace('na-todo-', '')); sx = e.touches[0].clientX; sy = e.touches[0].clientY;
+    batas = Math.min(90, c.offsetWidth * 0.38);
+  }, { passive: true });
+  document.addEventListener('touchmove', function (e) {
+    if (!card) return;
+    const x = e.touches[0].clientX - sx, y = e.touches[0].clientY - sy;
+    if (!arah) {
+      if (Math.abs(x) < 10 && Math.abs(y) < 10) return;
+      if (Math.abs(x) <= Math.abs(y)) { card = null; return; } // scroll biasa
+      arah = 'x'; buatAlas();
+    }
+    const lama = Math.abs(dx) >= batas; dx = x;
+    const siap = Math.abs(dx) >= batas;
+    card.style.transform = 'translateX(' + dx + 'px)';
+    under.className = 'sw-under ' + (dx > 0 ? 'ok' : 'no') + (siap ? ' siap' : '');
+    under.textContent = dx > 0 ? '✓ Selesai' : '🗑 Batal';
+    if (siap && !lama) { try { if (navigator.vibrate) navigator.vibrate(12); } catch (er) {} }
+  }, { passive: true });
+  function lepas(jalan) {
+    if (!card) return; const c = card, u = under, d = dx, i = id, geser = arah === 'x'; card = null; under = null;
+    if (!geser) return;
+    kembali(c, u);
+    if (!jalan || Math.abs(d) < batas) return;
+    setTimeout(function () {
+      if (d < 0) { hmBatal(i); return; }
+      const o = naData.find(function (x) { return x.id === i; }); const lj = o && naLastJual(o);
+      selesaiDikerjakan(i);                                   // buka kolom harga
+      if (lj && Number(lj.harga)) konfirmSelesai(i);          // harga sudah ada → langsung selesai
+    }, 240);
+  }
+  document.addEventListener('touchend', function () { lepas(true); }, { passive: true });
+  document.addEventListener('touchcancel', function () { lepas(false); }, { passive: true });
+})();
 async function konfirmSelesai(id) {
   const o = naData.find(function (x) { return x.id === id; }); if (!o) return;
   const card = document.getElementById('na-todo-' + id); const inp = card ? card.querySelector('.na-done-box input') : null;
   const harga = qiAmount(inp ? inp.value : '');
+  const _mr = rectOf(card ? card.querySelector('.na-done-box .bayar-toggle') : null);
   if (!harga && !confirm('Harga belum diisi. Tetap tandai selesai tanpa harga?')) return;
   try {
     const r = await sb.from('notangka_order').update({ dikerjakan: false, tgl_selesai: todayISO(), step: 0 }).eq('id', id);
@@ -2399,7 +2465,7 @@ async function konfirmSelesai(id) {
       const r2 = await q; if (r2.error) throw new Error(r2.error.message);
     }
     try { konfeti(card || document.body); } catch (e) {}
-    showToast('🎉 Yeay! Selesai' + (harga ? ' · ' + fmtRp(harga) + ' tercatat' : '')); setTimeout(loadNotangka, 500);
+    showToast('🎉 Yeay! Selesai' + (harga ? ' · ' + fmtRp(harga) + ' tercatat' : '')); morphSukses(_mr, harga ? '+' + fmtRp(harga) : '✓ Selesai'); setTimeout(loadNotangka, 500);
   } catch (e) { showToast('⚠ Gagal: ' + e.message); }
 }
 
@@ -2417,6 +2483,7 @@ function naCard(o, iso, isDue) {
 }
 
 async function saveNotangka() {
+  const _mr = rectOf('#na-save-btn');
   const nama = document.getElementById('na-nama').value.trim();
   const wa = document.getElementById('na-wa').value.trim();
   const detail = document.getElementById('na-detail').value.trim();
@@ -2443,7 +2510,7 @@ async function saveNotangka() {
       const _cnt = (((_rec && _rec.order_count) || 1) + 1);
       chk(await sb.from('notangka_order').update({ nama: nama, wa: wa, detail: detail, tgl_order: tgl, step: 0, done: false, silent: false, tgl_selesai: null, dikerjakan: true, order_count: _cnt }).eq('id', naEditId));
       await catatPenjualan(naEditId, nama, tgl, detail, harga, 'baru');
-      showToast('✓ Order baru (' + _cnt + '×) · masuk Perlu Dikerjakan');
+      showToast('✓ Order baru (' + _cnt + '×) · masuk Perlu Dikerjakan'); morphSukses(_mr, harga ? '+' + fmtRp(harga) : '🛠 Order masuk');
     } else if (naEditId) {
       chk(await sb.from('notangka_order').update({ nama: nama, wa: wa, detail: detail, tgl_order: tgl }).eq('id', naEditId));
       await catatPenjualan(naEditId, nama, tgl, detail, harga, 'edit');
@@ -2452,7 +2519,7 @@ async function saveNotangka() {
       const _ins = chk(await sb.from('notangka_order').insert({ nama: nama, wa: wa, detail: detail, tgl_order: tgl, step: 0, done: false, dikerjakan: true }).select('id'));
       const _nid = _ins.data && _ins.data[0] && _ins.data[0].id;
       if (_nid) await catatPenjualan(_nid, nama, tgl, detail, harga, 'baru');
-      showToast('✓ ' + nama + ' ditambahkan ke Perlu Dikerjakan');
+      showToast('✓ ' + nama + ' ditambahkan ke Perlu Dikerjakan'); morphSukses(_mr, harga ? '+' + fmtRp(harga) : '🛠 Order masuk');
     }
     naEditId = null; naReorder = false; naPickedName = null;
     document.getElementById('na-save-btn').textContent = 'Simpan Order';
@@ -4480,6 +4547,7 @@ function qiRefresh() { try { if (curPageName === 'pendapatan') loadPendapatan();
 let _qiSaving = false;
 async function simpanQuick() {
   if (_qiSaving) return;
+  const _mr = rectOf('.qi-save');
   const tgl = document.getElementById('qi-tgl').value || todayISO();
   const ket = QI_KAT === 'notangka' ? '' : document.getElementById('qi-ket').value.trim();
   const nomTxt = document.getElementById('qi-nom').value.trim(), nom = qiAmount(nomTxt);
@@ -4491,7 +4559,7 @@ async function simpanQuick() {
       const kl = document.getElementById('qi-klien').value.trim();
       if (!kl) { showToast('⚠ Isi nama klien'); return; } if (!nom) { showToast('⚠ Isi nominal'); return; }
       chk(await sb.from('notangka_penjualan').insert({ order_id: null, nama: kl, tanggal: tgl, detail: ket, harga: nom, kategori: QI_KAT }));
-      showToast('✓ ' + fmtRp(nom) + ' · ' + kl + ' tercatat');
+      showToast('✓ ' + fmtRp(nom) + ' · ' + kl + ' tercatat'); morphSukses(_mr, '+' + fmtRp(nom));
     } else {
       if (!QI_CUST && !QI_NEW) { showToast('⚠ Pilih customer dulu'); return; }
       if (QI_STATUS === 'selesai' && !nom && !confirm('Nominal kosong. Tetap simpan tanpa harga?')) return;
@@ -4514,7 +4582,7 @@ async function simpanQuick() {
         chk(await sb.from('notangka_order').update({ step: 0, done: false, silent: false, tgl_order: tgl, tgl_selesai: selesai ? tgl : null, dikerjakan: !selesai, order_count: cnt, detail: ket || '' }).eq('id', id));
       }
       if (id && nom) chk(await sb.from('notangka_penjualan').insert({ order_id: id, nama: nama, tanggal: tgl, detail: ket, harga: nom, kategori: 'notangka' }));
-      showToast(selesai ? ('✓ ' + nama + ' selesai' + (nom ? ' · ' + fmtRp(nom) : '') + ' · follow-up dimulai') : ('🛠 ' + nama + ' masuk Perlu dikerjakan' + (nom ? ' · ' + fmtRp(nom) : '')));
+      showToast(selesai ? ('✓ ' + nama + ' selesai' + (nom ? ' · ' + fmtRp(nom) : '') + ' · follow-up dimulai') : ('🛠 ' + nama + ' masuk Perlu dikerjakan' + (nom ? ' · ' + fmtRp(nom) : ''))); morphSukses(_mr, nom ? '+' + fmtRp(nom) : (selesai ? '✓ Selesai' : '🛠 Order masuk'));
     }
     try { QI_ORDERS = (await sb.from('notangka_order').select('*')).data || []; } catch (e) {}
     qiReset(); renderQiRecent(); qiRefresh();
@@ -4558,6 +4626,62 @@ function initCollapsible() {
 // ── Beranda gaya app ──
 function bukaPlusSheet() { document.getElementById('plus-sheet').classList.add('open'); }
 function bukaLainnya() { document.getElementById('lainnya-sheet').classList.add('open'); }
+
+// ── Efek "masuk!": tombol simpan berubah jadi ✓ lalu nominal naik ──
+function rectOf(sel) { const e = typeof sel === 'string' ? document.querySelector(sel) : sel; if (!e) return null; const r = e.getBoundingClientRect(); return r.width ? { x: r.left, y: r.top, w: r.width, h: r.height } : null; }
+function morphSukses(r, label) {
+  try { if (navigator.vibrate) navigator.vibrate([18, 40, 28]); } catch (e) {}
+  if (!r) r = { x: window.innerWidth / 2 - 70, y: window.innerHeight - 160, w: 140, h: 44 };
+  const cx = r.x + r.w / 2, cy = r.y + r.h / 2;
+  const b = document.createElement('div'); b.className = 'mph';
+  b.style.cssText = 'left:' + r.x + 'px;top:' + r.y + 'px;width:' + r.w + 'px;height:' + r.h + 'px';
+  b.innerHTML = '<span class="mph-ck">✓</span>';
+  document.body.appendChild(b);
+  const S = 56;
+  if (!b.animate) { setTimeout(function () { b.remove(); }, 900); return; }
+  b.animate([
+    { left: r.x + 'px', top: r.y + 'px', width: r.w + 'px', height: r.h + 'px', borderRadius: '14px', background: '#2b0714' },
+    { left: (cx - S / 2) + 'px', top: (cy - S / 2) + 'px', width: S + 'px', height: S + 'px', borderRadius: '50%', background: '#1f8a5b', offset: .45 },
+    { left: (cx - S / 2) + 'px', top: (cy - S / 2) + 'px', width: S + 'px', height: S + 'px', borderRadius: '50%', background: '#1f8a5b', transform: 'scale(1.12)', offset: .6 },
+    { left: (cx - S / 2) + 'px', top: (cy - S / 2) + 'px', width: S + 'px', height: S + 'px', borderRadius: '50%', background: '#1f8a5b', transform: 'scale(1)', opacity: 1, offset: .85 },
+    { left: (cx - S / 2) + 'px', top: (cy - S / 2) + 'px', width: S + 'px', height: S + 'px', borderRadius: '50%', background: '#1f8a5b', transform: 'scale(.6)', opacity: 0 }
+  ], { duration: 1150, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'forwards' }).onfinish = function () { b.remove(); };
+  b.querySelector('.mph-ck').animate([{ transform: 'scale(0) rotate(-30deg)', opacity: 0 }, { transform: 'scale(0) rotate(-30deg)', opacity: 0, offset: .35 }, { transform: 'scale(1.25) rotate(0)', opacity: 1, offset: .55 }, { transform: 'scale(1)', opacity: 1 }], { duration: 1150, fill: 'forwards' });
+  const ring = document.createElement('div'); ring.className = 'mph-ring'; ring.style.cssText = 'left:' + (cx - S / 2) + 'px;top:' + (cy - S / 2) + 'px;width:' + S + 'px;height:' + S + 'px';
+  document.body.appendChild(ring);
+  ring.animate([{ transform: 'scale(1)', opacity: 0 }, { transform: 'scale(1)', opacity: .7, offset: .45 }, { transform: 'scale(2.4)', opacity: 0 }], { duration: 1000, easing: 'ease-out' }).onfinish = function () { ring.remove(); };
+  if (label) {
+    const c = document.createElement('div'); c.className = 'mph-chip'; c.textContent = label;
+    document.body.appendChild(c);
+    const cw = c.offsetWidth; c.style.left = Math.max(8, Math.min(window.innerWidth - cw - 8, cx - cw / 2)) + 'px'; c.style.top = (cy - 18) + 'px';
+    c.animate([{ transform: 'translateY(0) scale(.6)', opacity: 0 }, { transform: 'translateY(0) scale(.6)', opacity: 0, offset: .4 }, { transform: 'translateY(-46px) scale(1.08)', opacity: 1, offset: .62 }, { transform: 'translateY(-70px) scale(1)', opacity: 1, offset: .85 }, { transform: 'translateY(-96px) scale(.96)', opacity: 0 }], { duration: 1700, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'forwards' }).onfinish = function () { c.remove(); };
+  }
+}
+// ── Bottom sheet: geser ke bawah untuk menutup ──
+(function () {
+  let box = null, sheet = null, sy = 0, dy = 0, st = 0;
+  function closeSheet(sh, bx) {
+    if (bx.animate) { const a = bx.animate([{ transform: 'translateY(' + dy + 'px)' }, { transform: 'translateY(110%)' }], { duration: 180, easing: 'ease-in' }); a.onfinish = function () { sh.classList.remove('open'); bx.style.transform = ''; sh.style.background = ''; }; }
+    else { sh.classList.remove('open'); bx.style.transform = ''; sh.style.background = ''; }
+  }
+  document.addEventListener('touchstart', function (e) {
+    const t = e.target; const bx = t.closest && t.closest('.act-box,.qi-box'); if (!bx) { box = null; return; }
+    const sh = bx.closest('.act-sheet,#qi-sheet'); if (!sh || !sh.classList.contains('open')) { box = null; return; }
+    const onHandle = e.touches[0].clientY - bx.getBoundingClientRect().top < 34;
+    if (!onHandle && (bx.scrollTop > 0 || t.closest('input,textarea,select,.hm-scroll,.pl-grid'))) { box = null; return; }
+    box = bx; sheet = sh; sy = e.touches[0].clientY; dy = 0; st = Date.now(); box.style.transition = 'none';
+  }, { passive: true });
+  document.addEventListener('touchmove', function (e) {
+    if (!box) return; dy = Math.max(0, e.touches[0].clientY - sy);
+    if (dy > 4) { box.style.transform = 'translateY(' + dy + 'px)'; sheet.style.background = 'rgba(20,5,10,' + Math.max(.08, .45 - dy / 700) + ')'; }
+  }, { passive: true });
+  document.addEventListener('touchend', function () {
+    if (!box) return; const fast = dy > 40 && dy / Math.max(1, Date.now() - st) > .5;
+    if (dy > 110 || fast) closeSheet(sheet, box);
+    else { box.style.transition = 'transform .2s ease'; box.style.transform = ''; sheet.style.background = ''; }
+    box = null;
+  }, { passive: true });
+})();
 function tutupSheets() { document.querySelectorAll('.act-sheet.open').forEach(function (x) { x.classList.remove('open'); }); }
 async function loadHome() {
   const h = new Date().getHours();
@@ -4994,6 +5118,7 @@ function hmSelesai(id) {
   setTimeout(function () { const i = document.getElementById('hm-pop-inp'); if (i) i.focus(); }, 80);
 }
 async function hmSimpanHarga(id) {
+  const _mr = rectOf('.hm-pop-save');
   const o = HM_ORD.find(function (x) { return x.id === id; }); if (!o) return;
   const inp = document.getElementById('hm-pop-inp'); const harga = qiAmount(inp ? inp.value.trim() : '');
   if (!harga) { showToast('⚠ Isi harga dulu'); return; }
@@ -5003,17 +5128,19 @@ async function hmSimpanHarga(id) {
                  : await sb.from('notangka_penjualan').insert({ order_id: id, nama: o.nama, tanggal: todayISO(), detail: o.detail || '', harga: harga, kategori: 'notangka' });
     if (r.error) throw new Error(r.error.message);
     document.getElementById('hm-pop').classList.remove('open');
-    showToast('💾 Harga ' + o.nama + ' disimpan · ' + fmtRp(harga) + ' (masih dikerjakan)');
+    showToast('💾 Harga ' + o.nama + ' disimpan · ' + fmtRp(harga) + ' (masih dikerjakan)'); morphSukses(_mr, '+' + fmtRp(harga));
     renderHmOrders();
   } catch (e) { showToast('⚠ Gagal: ' + e.message); }
 }
 async function hmBatal(id) {
-  const o = HM_ORD.find(function (x) { return x.id === id; }); if (!o) return;
-  const prev = HM_JUAL.filter(function (x) { return x.order_id === id && String(x.tanggal) < String(o.tgl_order); }).sort(function (a, b) { return String(a.tanggal).localeCompare(String(b.tanggal)); }).pop();
+  const diHome = document.body.classList.contains('home-active');
+  const o = (diHome ? HM_ORD : naData).find(function (x) { return x.id === id; }); if (!o) return;
+  const jual = diHome ? HM_JUAL : naJual;
+  const prev = jual.filter(function (x) { return x.order_id === id && String(x.tanggal) < String(o.tgl_order); }).sort(function (a, b) { return String(a.tanggal).localeCompare(String(b.tanggal)); }).pop();
   const pernah = (Number(o.order_count) || 1) > 1 || !!prev;
   if (!confirm('Batalkan pesanan ' + o.nama + '?\n\n' + (pernah ? 'Pesanan ini dihapus dari antrian. Data customer & riwayat order sebelumnya tetap ada.' : 'Customer baru (belum pernah selesai) → pesanan & datanya dihapus.') + '\nHarga yang sudah disimpan untuk pesanan ini ikut dihapus.')) return;
   try {
-    const js = HM_JUAL.filter(function (x) { return x.order_id === id && String(x.tanggal) >= String(o.tgl_order); });
+    const js = jual.filter(function (x) { return x.order_id === id && String(x.tanggal) >= String(o.tgl_order); });
     for (const j of js) { const d = await sb.from('notangka_penjualan').delete().eq('id', j.id); if (d.error) throw new Error(d.error.message); }
     const back = prev ? String(prev.tanggal).slice(0, 10) : null;
     const r = pernah ? await sb.from('notangka_order').update(Object.assign({ dikerjakan: false, step: 0, done: true, order_count: Math.max(1, (Number(o.order_count) || 2) - 1) }, back ? { tgl_order: back, tgl_selesai: back } : {})).eq('id', id)
@@ -5021,10 +5148,11 @@ async function hmBatal(id) {
     if (r.error) throw new Error(r.error.message);
     { const pp = document.getElementById('hm-pop'); if (pp) pp.classList.remove('open'); }
     showToast('🗑 Pesanan ' + o.nama + ' dibatalkan');
-    loadHome();
+    if (diHome) loadHome(); else loadNotangka();
   } catch (e) { showToast('⚠ Gagal: ' + e.message); }
 }
 async function hmKonfirm(id) {
+  const _mr = rectOf('.hm-pop-go');
   const o = HM_ORD.find(function (x) { return x.id === id; }); if (!o) return;
   const row = document.getElementById('hm-o-' + id); const inp = document.getElementById('hm-pop-inp');
   const txt = inp ? inp.value.trim() : ''; const harga = qiAmount(txt);
@@ -5041,7 +5169,7 @@ async function hmKonfirm(id) {
       if (r2.error) throw new Error(r2.error.message);
     }
     { const pp = document.getElementById('hm-pop'); if (pp) pp.classList.remove('open'); }
-    showToast('🎉 Yeay! ' + o.nama + ' selesai' + (harga ? ' · ' + fmtRp(harga) : ''));
+    showToast('🎉 Yeay! ' + o.nama + ' selesai' + (harga ? ' · ' + fmtRp(harga) : '')); morphSukses(_mr, harga ? '+' + fmtRp(harga) : '✓ Selesai');
     if (row) {
       konfeti(row);
       const shopEl = document.querySelector('.q-shop'); const dx = shopEl ? (shopEl.getBoundingClientRect().left + 40 - row.getBoundingClientRect().left) : 200;
